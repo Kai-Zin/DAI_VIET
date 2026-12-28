@@ -1,0 +1,16 @@
+{
+  "name": "chien-luoc-3d-mobile",
+  "version": "1.0.0",
+  "description": "Game chiến lược 3D offline cho Android",
+  "private": true,
+  "scripts": {
+    "cap:sync": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/cli": "^6.1.2"
+  }
+}
