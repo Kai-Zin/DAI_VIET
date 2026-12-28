@@ -27,37 +27,31 @@
   <header id="top-bar">
     <div class="bar-group" id="resources-bar">
       <div class="res-item" title="Tiền">
-        <span class="res-label">Tiền</span>
+        <span class="res-icon" aria-hidden="true">🪙</span>
         <span id="res-money">0</span>
       </div>
       <div class="res-item" title="Thép">
-        <span class="res-label">Thép</span>
+        <span class="res-icon" aria-hidden="true">🔩</span>
         <span id="res-steel">0</span>
       </div>
       <div class="res-item" title="Dầu">
-        <span class="res-label">Dầu</span>
+        <span class="res-icon" aria-hidden="true">🛢️</span>
         <span id="res-oil">0</span>
       </div>
       <div class="res-item" title="Nhân lực">
-        <span class="res-label">Lính</span>
+        <span class="res-icon" aria-hidden="true">👥</span>
         <span id="res-manpower">0</span>
       </div>
     </div>
 
     <div class="bar-group" id="time-controls">
       <span id="game-clock">N1 00:00</span>
-      <button id="btn-pause" class="ctrl-btn" type="button">Dừng</button>
-      <button id="btn-speed-1" class="ctrl-btn active" type="button">x1</button>
-      <button id="btn-speed-2" class="ctrl-btn" type="button">x2</button>
-      <button id="btn-speed-4" class="ctrl-btn" type="button">x4</button>
+      <button id="btn-pause" class="ctrl-btn hidden" type="button">⏸ Tạm dừng</button>
     </div>
 
     <div class="bar-group" id="system-controls">
       <button id="btn-world-map" class="ctrl-btn" type="button">Bản đồ</button>
-      <button id="btn-graphics" class="ctrl-btn active" type="button">ĐH: Cao</button>
-      <button id="btn-save" class="ctrl-btn" type="button">Lưu</button>
-      <button id="btn-load" class="ctrl-btn" type="button">Tải</button>
-      <button id="btn-settings" class="ctrl-btn" type="button" title="Cài đặt âm thanh" aria-label="Cài đặt âm thanh">⚙️</button>
+      <button id="btn-settings" class="ctrl-btn" type="button" title="Cài đặt" aria-label="Cài đặt">⚙️</button>
     </div>
   </header>
 
@@ -131,11 +125,21 @@
     </div>
   </div>
 
-  <!-- Hộp Cài đặt âm thanh (bật/tắt & chỉnh riêng Nhạc nền / Hiệu ứng) -->
+  <!-- Hộp chào mừng & nhận thu nhập ngoại tuyến (tối đa 4 tiếng, hiệu suất 50%) -->
+  <div id="offline-reward-overlay" class="hidden">
+    <div class="offline-box" role="dialog" aria-modal="true" aria-labelledby="offline-title">
+      <h2 id="offline-title">📦 Thu nhập khi ngoại tuyến</h2>
+      <p id="offline-duration-text" class="offline-sub"></p>
+      <div id="offline-gains-list" class="offline-gains"></div>
+      <button id="btn-claim-offline" class="ctrl-btn active offline-ok-btn" type="button">Nhận tài nguyên</button>
+    </div>
+  </div>
+
+  <!-- Hộp Cài đặt (Âm thanh & Lưu tự động) -->
   <div id="settings-overlay" class="hidden">
     <div class="settings-box" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="settings-header">
-        <h2 id="settings-title">⚙️ Cài đặt âm thanh</h2>
+        <h2 id="settings-title">⚙️ Cài đặt</h2>
         <button id="btn-close-settings" class="ctrl-btn close-btn" type="button">✕</button>
       </div>
       <div class="settings-body">
@@ -161,7 +165,9 @@
           </div>
         </div>
 
-        <p class="settings-note">Tự nhớ lựa chọn âm thanh cho lần mở sau và tự tắt âm khi thoát ra ngoài game.</p>
+        <p class="settings-note">Tiến trình được tự động lưu khi chơi và khi thoát game. Đồ họa luôn ở mức Cao.</p>
+
+        <button id="btn-reset-save" class="ctrl-btn settings-danger-btn" type="button">🗑️ Xóa dữ liệu & Chơi lại từ đầu</button>
       </div>
     </div>
   </div>
