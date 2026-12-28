@@ -7,6 +7,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#141e26">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
   <title>Đại Chiến Lược: Từ Quân Khu Đến Thế Giới</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -50,6 +52,7 @@
     </div>
 
     <div class="bar-group" id="system-controls">
+      <button id="btn-army-hud" class="ctrl-btn" type="button" title="Quản lý quân đội">🪖 0</button>
       <button id="btn-world-map" class="ctrl-btn" type="button">Bản đồ</button>
       <button id="btn-settings" class="ctrl-btn" type="button" title="Cài đặt" aria-label="Cài đặt">⚙️</button>
     </div>
@@ -122,6 +125,18 @@
         <button id="btn-result-world" class="ctrl-btn active" type="button">Về Bản đồ</button>
         <button id="btn-result-base" class="ctrl-btn" type="button">Về Quân khu</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Hộp HUD Quản lý Quân đội (tổng hợp toàn bộ binh chủng) -->
+  <div id="army-hud-overlay" class="hidden">
+    <div class="army-box" role="dialog" aria-modal="true" aria-labelledby="army-hud-title">
+      <div class="settings-header">
+        <h2 id="army-hud-title">🪖 Quản lý Quân đội</h2>
+        <button id="btn-close-army-hud" class="ctrl-btn close-btn" type="button">✕</button>
+      </div>
+      <div id="army-hud-summary" class="army-summary-bar"></div>
+      <div id="army-hud-body" class="army-hud-body"></div>
     </div>
   </div>
 
