@@ -24,13 +24,16 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Chuẩn bị thư mục www (kèm Three.js offline)
+      - name: Chuẩn bị thư mục www (kèm libs/three.min.js offline)
         run: |
-          mkdir -p www/js/lib
+          mkdir -p www/js www/libs
           cp index.html style.css www/
           cp -r js/* www/js/
-          if [ ! -f www/js/lib/three.min.js ]; then
-            curl -L https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o www/js/lib/three.min.js
+          if [ -d "libs" ]; then
+            cp -r libs/* www/libs/
+          fi
+          if [ ! -f www/libs/three.min.js ]; then
+            curl -L https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o www/libs/three.min.js
           fi
 
       - name: Cài đặt Capacitor & tạo project Android
