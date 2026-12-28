@@ -1,5 +1,6 @@
 // Quản lý giao diện tối ưu cho điện thoại (màn hình ngang cảm ứng) và PC:
 // - Thanh tài nguyên có biểu tượng, đồng hồ, nút Tạm dừng (chỉ hiện trong trận đánh)
+// - Nút HUD Quản lý Quân đội (tổng hợp số lượng lính toàn binh chủng)
 // - Nút chuyển qua lại giữa Quân khu và Bản đồ thế giới
 // - Hộp Cài đặt (Âm thanh + Xóa dữ liệu chơi lại) & Hộp nhận thu nhập ngoại tuyến
 // - Tối ưu: lưu đệm giá trị HUD để chỉ ghi DOM khi thực sự thay đổi
@@ -15,9 +16,19 @@ window.GameUI = (function () {
     oil: null,
     manpower: null,
     clock: "",
+    totalArmy: null,
     paused: null,
     mode: ""
   };
+
+  var ARMY_BRANCHES = [
+    { id: "barracks", label: "🪖 Bộ binh" },
+    { id: "armor", label: "🛡️ Thiết giáp" },
+    { id: "artillery", label: "💥 Pháo & Phòng không" },
+    { id: "airfield", label: "✈️ Không quân" },
+    { id: "port", label: "⚓ Hải quân" },
+    { id: "icbm", label: "☢️ Tên lửa chiến lược" }
+  ];
 
   function init(options) {
     if (options && typeof options.onAfterLoad === "function") {
@@ -37,8 +48,14 @@ window.GameUI = (function () {
 
     els.timeControls = document.getElementById("time-controls");
     els.btnPause = document.getElementById("btn-pause");
+    els.btnArmyHud = document.getElementById("btn-army-hud");
     els.btnWorldMap = document.getElementById("btn-world-map");
     els.btnSettings = document.getElementById("btn-settings");
+
+    els.armyHudOverlay = document.getElementById("army-hud-overlay");
+    els.btnCloseArmyHud = document.getElementById("btn-close-army-hud");
+    els.armyHudSummary = document.getElementById("army-hud-summary");
+    els.armyHudBody = document.getElementById("army-hud-body");
 
     els.settingsOverlay = document.getElementById("settings-overlay");
     els.btnCloseSettings = document.getElementById("btn-close-settings");
@@ -65,6 +82,98 @@ window.GameUI = (function () {
     syncAudioSettingsUI();
     updateModeUI();
     update();
+  }
+
+  function getTotalArmyCount() {
+    var army = (window.GameState && window.GameState.data && window.GameState.data.army) || {};
+    var keys = Object.keys(army);
+    var total = 0;
+    for (var i = 0; i < keys.length; i++) {
+      total += Math.max(0, Math.floor(army[keys[i]] || 0));
+    }
+    return total;
+  }
+
+  function renderArmyHud() {
+    if (!els.armyHudBody || !els.armyHudSummary) return;
+    var unitsCfg = (window.GameConfig && window.GameConfig.UNITS) || {};
+    var army = (window.GameState && window.GameState.data && window.GameState.data.army) || {};
+    var unitIds = Object.keys(unitsCfg);
+
+    var totalUnits = 0;
+    var totalCp = 0;
+    var branchMap = {};
+    for (var b = 0; b < ARMY_BRANCHES.length; b++) {
+      branchMap[ARMY_BRANCHES[b].id] = [];
+    }
+
+    for (var i = 0; i < unitIds.length; i++) {
+      var uid = unitIds[i];
+      var uCfg = unitsCfg[uid];
+      if (!uCfg) continue;
+      var qty = Math.max(0, Math.floor(army[uid] || 0));
+      var cpCost = window.GameState.getUnitCommandPoints ? window.GameState.getUnitCommandPoints(uid) : 1;
+      totalUnits += qty;
+      totalCp += qty * cpCost;
+
+      var bKey = uCfg.building || "barracks";
+      if (!branchMap[bKey]) branchMap[bKey] = [];
+      branchMap[bKey].push({
+        id: uid,
+        name: uCfg.name || uid,
+        qty: qty
+      });
+    }
+
+    var cpLimit = window.GameState.getCommandPointLimit ? window.GameState.getCommandPointLimit() : 30;
+    els.armyHudSummary.innerHTML =
+      "<span>Tổng quân số: <b>" + totalUnits + "</b> đơn vị</span>" +
+      "<span>Tổng ĐCH hiện có: <b>" + totalCp + "</b> (Giới hạn trận: " + cpLimit + ")</span>";
+
+    var html = [];
+    for (var k = 0; k < ARMY_BRANCHES.length; k++) {
+      var br = ARMY_BRANCHES[k];
+      var list = branchMap[br.id] || [];
+      if (list.length === 0) continue;
+
+      var brTotal = 0;
+      var chips = [];
+      for (var j = 0; j < list.length; j++) {
+        var item = list[j];
+        brTotal += item.qty;
+        chips.push(
+          "<div class='army-unit-chip" + (item.qty > 0 ? " has-qty" : "") + "'>" +
+            "<span class='army-unit-name'>" + item.name + "</span>" +
+            "<span class='army-unit-qty'>" + item.qty + "</span>" +
+          "</div>"
+        );
+      }
+
+      html.push(
+        "<div class='army-branch-card'>" +
+          "<div class='army-branch-head'>" +
+            "<span>" + br.label + "</span>" +
+            "<span class='army-branch-total'>Tổng: " + brTotal + "</span>" +
+          "</div>" +
+          "<div class='army-unit-grid'>" + chips.join("") + "</div>" +
+        "</div>"
+      );
+    }
+
+    els.armyHudBody.innerHTML = html.join("");
+  }
+
+  function openArmyHud() {
+    renderArmyHud();
+    if (els.armyHudOverlay) {
+      els.armyHudOverlay.classList.remove("hidden");
+    }
+  }
+
+  function closeArmyHud() {
+    if (els.armyHudOverlay) {
+      els.armyHudOverlay.classList.add("hidden");
+    }
   }
 
   function syncAudioSettingsUI() {
@@ -174,6 +283,18 @@ window.GameUI = (function () {
       els.btnPause.addEventListener("click", togglePause);
     }
 
+    if (els.btnArmyHud) {
+      els.btnArmyHud.addEventListener("click", openArmyHud);
+    }
+    if (els.btnCloseArmyHud) {
+      els.btnCloseArmyHud.addEventListener("click", closeArmyHud);
+    }
+    if (els.armyHudOverlay) {
+      els.armyHudOverlay.addEventListener("click", function (e) {
+        if (e.target === els.armyHudOverlay) closeArmyHud();
+      });
+    }
+
     if (els.btnWorldMap) {
       els.btnWorldMap.addEventListener("click", function () {
         var mode = window.GameState.data.mode;
@@ -255,6 +376,7 @@ window.GameUI = (function () {
         lastHud.oil = null;
         lastHud.manpower = null;
         lastHud.clock = "";
+        lastHud.totalArmy = null;
         updateModeUI();
         update();
         showToast("Đã đặt lại dữ liệu về ban đầu!");
@@ -279,6 +401,10 @@ window.GameUI = (function () {
       window.GameState.data.paused = false;
     }
 
+    if (inBattle) {
+      closeArmyHud();
+    }
+
     if (els.resourcesBar) {
       els.resourcesBar.classList.toggle("hidden", inBattle);
     }
@@ -287,6 +413,9 @@ window.GameUI = (function () {
     }
     if (els.btnPause) {
       els.btnPause.classList.toggle("hidden", !inBattle);
+    }
+    if (els.btnArmyHud) {
+      els.btnArmyHud.classList.toggle("hidden", inBattle);
     }
     if (els.btnWorldMap) {
       els.btnWorldMap.classList.toggle("hidden", inBattle);
@@ -337,6 +466,7 @@ window.GameUI = (function () {
       var o = Math.floor(res.oil);
       var mp = Math.floor(res.manpower);
       var clk = getCompactTime();
+      var totalArmy = getTotalArmyCount();
 
       if (m !== lastHud.money && els.money) {
         lastHud.money = m;
@@ -357,6 +487,15 @@ window.GameUI = (function () {
       if (clk !== lastHud.clock && els.clock) {
         lastHud.clock = clk;
         els.clock.textContent = clk;
+      }
+      if (totalArmy !== lastHud.totalArmy) {
+        lastHud.totalArmy = totalArmy;
+        if (els.btnArmyHud) {
+          els.btnArmyHud.textContent = "🪖 " + totalArmy;
+        }
+        if (els.armyHudOverlay && !els.armyHudOverlay.classList.contains("hidden")) {
+          renderArmyHud();
+        }
       }
     }
 
@@ -389,6 +528,8 @@ window.GameUI = (function () {
     init: init,
     update: update,
     updateModeUI: updateModeUI,
+    openArmyHud: openArmyHud,
+    closeArmyHud: closeArmyHud,
     openSettings: openSettings,
     closeSettings: closeSettings,
     showOfflineReward: showOfflineReward,
