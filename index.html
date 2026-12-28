@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#141e26">
+  <title>Đại Chiến Lược: Từ Quân Khu Đến Thế Giới</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Lớp phủ nhắc xoay ngang khi cầm dọc điện thoại -->
+  <div id="rotate-overlay">
+    <div class="rotate-box">
+      <div class="rotate-icon">📱 ↻</div>
+      <h2>Vui lòng xoay ngang điện thoại</h2>
+      <p>Game được thiết kế tối ưu cho màn hình ngang.</p>
+    </div>
+  </div>
+
+  <!-- Khung hiển thị thế giới 3D toàn màn hình -->
+  <div id="canvas-container"></div>
+
+  <!-- Thanh giao diện trên cùng (tự né vùng tai thỏ) -->
+  <header id="top-bar">
+    <div class="bar-group" id="resources-bar">
+      <div class="res-item" title="Tiền">
+        <span class="res-label">Tiền</span>
+        <span id="res-money">0</span>
+      </div>
+      <div class="res-item" title="Thép">
+        <span class="res-label">Thép</span>
+        <span id="res-steel">0</span>
+      </div>
+      <div class="res-item" title="Dầu">
+        <span class="res-label">Dầu</span>
+        <span id="res-oil">0</span>
+      </div>
+      <div class="res-item" title="Nhân lực">
+        <span class="res-label">Lính</span>
+        <span id="res-manpower">0</span>
+      </div>
+    </div>
+
+    <div class="bar-group" id="time-controls">
+      <span id="game-clock">N1 00:00</span>
+      <button id="btn-pause" class="ctrl-btn" type="button">Dừng</button>
+      <button id="btn-speed-1" class="ctrl-btn active" type="button">x1</button>
+      <button id="btn-speed-2" class="ctrl-btn" type="button">x2</button>
+      <button id="btn-speed-4" class="ctrl-btn" type="button">x4</button>
+    </div>
+
+    <div class="bar-group" id="system-controls">
+      <button id="btn-world-map" class="ctrl-btn" type="button">Bản đồ</button>
+      <button id="btn-graphics" class="ctrl-btn active" type="button">ĐH: Cao</button>
+      <button id="btn-save" class="ctrl-btn" type="button">Lưu</button>
+      <button id="btn-load" class="ctrl-btn" type="button">Tải</button>
+      <button id="btn-settings" class="ctrl-btn" type="button" title="Cài đặt âm thanh" aria-label="Cài đặt âm thanh">⚙️</button>
+    </div>
+  </header>
+
+  <!-- Thanh báo động Địch phản công đếm ngược 60 giây (GĐ5C) -->
+  <div id="counterattack-banner" class="hidden" role="alert">
+    <span id="ca-banner-text">🚨 BÁO ĐỘNG: Địch đang phản công!</span>
+    <span id="ca-banner-time">60s</span>
+    <button id="btn-ca-defend-now" class="ctrl-btn ca-defend-btn" type="button">Phòng thủ ngay</button>
+  </div>
+
+  <!-- Bảng thao tác bên phải (công trình Quân khu & thông tin quốc gia trước trận) -->
+  <aside id="action-panel" class="hidden">
+    <div class="panel-header">
+      <h2 id="panel-title">Thông tin</h2>
+      <button id="btn-close-panel" class="ctrl-btn close-btn" type="button">✕</button>
+    </div>
+    <div id="panel-body"></div>
+  </aside>
+
+  <!-- Giao diện chỉ huy trận đánh thời gian thực, tiếp viện Bộ-Biển-Không & ICBM (GĐ3 - GĐ5) -->
+  <div id="battle-hud" class="hidden">
+    <div class="battle-top-strip">
+      <div class="battle-badges-col">
+        <span id="battle-phase-badge" class="prep">CHUẨN BỊ</span>
+        <span id="battle-air-badge" class="air-badge none">Bầu trời: Trống</span>
+      </div>
+      <div class="battle-stats-col">
+        <span id="battle-status-text">Ta: 0 đơn vị • Địch: 0</span>
+        <div class="battle-sub-row">
+          <span id="battle-cp-badge">ĐCH: 0/30</span>
+          <span id="battle-enemy-reserve">Dự bị địch: 0 đơn vị (CC: 1/1)</span>
+        </div>
+      </div>
+      <div class="capital-hp-wrap">
+        <span id="battle-capital-hp-text">Thủ đô địch: 1100 / 1100</span>
+        <div class="capital-hp-track">
+          <div id="battle-capital-hp-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Khay chọn quân tiếp viện gọn (hỗ trợ Bộ - Biển - Không theo địa hình) -->
+    <div id="battle-reinforce-tray" class="battle-reinforce-tray hidden"></div>
+
+    <!-- Thanh nút chỉ huy nhanh phía đáy màn hình trận đánh -->
+    <div class="battle-bottom-bar">
+      <button id="btn-battle-start" class="ctrl-btn" type="button">Bắt đầu</button>
+      <button id="btn-battle-sel-all" class="ctrl-btn" type="button">Tất cả</button>
+      <button id="btn-battle-sel-inf" class="ctrl-btn" type="button">Bộ binh</button>
+      <button id="btn-battle-sel-armor" class="ctrl-btn" type="button">Cơ giới</button>
+      <button id="btn-battle-sel-support" class="ctrl-btn" type="button">Pháo/PK</button>
+      <button id="btn-battle-sel-air" class="ctrl-btn air-sel-btn" type="button">Không quân</button>
+      <button id="btn-battle-sel-navy" class="ctrl-btn navy-sel-btn" type="button">Hải quân</button>
+      <span class="battle-divider"></span>
+      <button id="btn-reinforce-toggle" class="ctrl-btn reinforce-btn" type="button">+Tiếp viện [0]</button>
+      <button id="btn-battle-icbm" class="ctrl-btn icbm-btn hidden" type="button">☢️ ICBM [2/2]</button>
+      <span class="battle-divider"></span>
+      <button id="btn-battle-retreat" class="ctrl-btn" type="button">Rút lui</button>
+    </div>
+  </div>
+
+  <!-- Hộp kết quả sau trận đánh (Tấn công & Phòng thủ phản công) -->
+  <div id="battle-result-overlay" class="hidden">
+    <div class="result-box">
+      <h2 id="battle-result-title">CHIẾN THẮNG!</h2>
+      <div id="battle-result-body"></div>
+      <div class="result-actions">
+        <button id="btn-result-world" class="ctrl-btn active" type="button">Về Bản đồ</button>
+        <button id="btn-result-base" class="ctrl-btn" type="button">Về Quân khu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hộp Cài đặt âm thanh (bật/tắt & chỉnh riêng Nhạc nền / Hiệu ứng) -->
+  <div id="settings-overlay" class="hidden">
+    <div class="settings-box" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="settings-header">
+        <h2 id="settings-title">⚙️ Cài đặt âm thanh</h2>
+        <button id="btn-close-settings" class="ctrl-btn close-btn" type="button">✕</button>
+      </div>
+      <div class="settings-body">
+        <div class="audio-setting-row">
+          <div class="audio-row-top">
+            <span class="audio-label">🔊 Hiệu ứng (súng, pháo, nổ, ICBM...)</span>
+            <button id="btn-toggle-sfx" class="ctrl-btn active audio-toggle-btn" type="button">Bật</button>
+          </div>
+          <div class="audio-slider-wrap">
+            <input id="slider-sfx-vol" type="range" min="0" max="100" step="1" value="75">
+            <span id="val-sfx-vol">75%</span>
+          </div>
+        </div>
+
+        <div class="audio-setting-row">
+          <div class="audio-row-top">
+            <span class="audio-label">🎵 Nhạc nền chiến lược</span>
+            <button id="btn-toggle-music" class="ctrl-btn active audio-toggle-btn" type="button">Bật</button>
+          </div>
+          <div class="audio-slider-wrap">
+            <input id="slider-music-vol" type="range" min="0" max="100" step="1" value="35">
+            <span id="val-music-vol">35%</span>
+          </div>
+        </div>
+
+        <p class="settings-note">Tự nhớ lựa chọn âm thanh cho lần mở sau và tự tắt âm khi thoát ra ngoài game.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lớp chớp trắng toàn màn hình khi tên lửa đạn đạo ICBM phát nổ (GĐ5B) -->
+  <div id="icbm-flash-overlay" class="hidden"></div>
+
+  <!-- Thông báo nhanh -->
+  <div id="toast" class="hidden"></div>
+
+  <!-- Thư viện 3D offline (đường dẫn tương đối) -->
+  <script src="libs/three.min.js"></script>
+
+  <!-- Cấu hình, trạng thái & âm thanh Web Audio -->
+  <script src="js/config.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/audio.js"></script>
+
+  <!-- Đồ họa Canvas, hiệu ứng nâng cấp & các khu trong Quân khu 3x3 -->
+  <script src="js/textures.js"></script>
+  <script src="js/upgrade_fx.js"></script>
+  <script src="js/vehicles_models.js"></script>
+  <script src="js/traffic_graph.js"></script>
+  <script src="js/traffic_system.js"></script>
+  <script src="js/zone_ground.js"></script>
+  <script src="js/zone_hq.js"></script>
+  <script src="js/zone_barracks.js"></script>
+  <script src="js/zone_icbm.js"></script>
+  <script src="js/zone_armor.js"></script>
+  <script src="js/zone_artillery.js"></script>
+  <script src="js/zone_airfield.js"></script>
+  <script src="js/zone_logistics.js"></script>
+  <script src="js/zone_research.js"></script>
+  <script src="js/zone_port.js"></script>
+
+  <!-- Bản đồ thế giới, Chiếm đóng, Địch phản công & Trận đánh thời gian thực (GĐ1 - GĐ5) -->
+  <script src="js/world_data.js"></script>
+  <script src="js/countries_data.js"></script>
+  <script src="js/world_landmarks.js"></script>
+  <script src="js/occupation.js"></script>
+  <script src="js/counterattack.js"></script>
+  <script src="js/world_map.js"></script>
+  <script src="js/battle_fx.js"></script>
+  <script src="js/battle_map.js"></script>
+  <script src="js/battle_units.js"></script>
+  <script src="js/battle_icbm.js"></script>
+  <script src="js/battle.js"></script>
+
+  <!-- Động cơ 3D, logic Quân khu, giao diện và vòng lặp chính -->
+  <script src="js/engine3d.js"></script>
+  <script src="js/base.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
