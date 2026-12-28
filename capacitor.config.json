@@ -1,0 +1,10 @@
+{
+  "appId": "com.chienluoc3d.game",
+  "appName": "Chien Luoc 3D",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#0b1220"
+  }
+}
