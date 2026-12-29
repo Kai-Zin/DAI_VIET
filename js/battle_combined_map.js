@@ -216,6 +216,13 @@ window.BattleCombinedMap = (function () {
     group.add(com.makeBox(4.5, 2.2, 54, bwMat, -138, 0.6, -24));
     group.add(com.makeBox(24, 2.2, 4.5, bwMat, -128, 0.6, -51));
     group.add(com.makeBox(22, 2.2, 4.5, bwMat, -128, 0.6, 4));
+    if (window.BattleMap && window.BattleMap.addStaticObstacle) {
+      for (var bz = -50; bz <= 4; bz += 9) window.BattleMap.addStaticObstacle(-138, bz, 5.2, "both");
+      for (var bx = -136; bx <= -116; bx += 8) {
+        window.BattleMap.addStaticObstacle(bx, -51, 4.8, "both");
+        window.BattleMap.addStaticObstacle(bx, 4, 4.8, "both");
+      }
+    }
 
     // 3 cầu cảng lớn
     com.buildPortPierMesh(group, -110, -28, 0);
@@ -239,6 +246,9 @@ window.BattleCombinedMap = (function () {
       var ty = getHeightAt(tw.x, tw.z);
       group.add(com.makeBox(tw.w, tw.h, tw.d, tw.g ? glassTowerMat : towerMat, tw.x, ty + tw.h * 0.5, tw.z));
       group.add(com.makeBox(tw.w + 0.4, 0.5, tw.d + 0.4, roofMat, tw.x, ty + tw.h + 0.25, tw.z));
+      if (window.BattleMap && window.BattleMap.addStaticObstacle) {
+        window.BattleMap.addStaticObstacle(tw.x, tw.z, Math.max(tw.w, tw.d) * 0.68, "ground");
+      }
     }
     // Bến bãi bê tông ven cảng
     group.add(com.makeBox(26, 0.3, 46, concMat, -90, 2.5, -10, false));
@@ -313,6 +323,9 @@ window.BattleCombinedMap = (function () {
       }
       wInst.instanceMatrix.needsUpdate = true; rInst.instanceMatrix.needsUpdate = true;
       group.add(wInst); group.add(rInst);
+      if (window.BattleMap && window.BattleMap.addStaticObstacle) {
+        for (var vi = 0; vi < villages.length; vi++) window.BattleMap.addStaticObstacle(villages[vi].x, villages[vi].z, 12.5, "ground");
+      }
     }
 
     // Chiến hào trên đồi trung tâm

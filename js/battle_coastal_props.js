@@ -193,6 +193,11 @@ window.BattleCoastalProps = (function () {
       // Container
       var cMat = new THREE.MeshStandardMaterial({ color: containerColors[i % containerColors.length], roughness: 0.8 });
       group.add(makeBox(4.2, 1.6, 1.8, cMat, px + 5, 2.2, pz + 1.0));
+      if (window.BattleMap && window.BattleMap.addStaticObstacle) {
+        window.BattleMap.addStaticObstacle(px - 8, pz, 4.8, "both");
+        window.BattleMap.addStaticObstacle(px, pz, 4.8, "both");
+        window.BattleMap.addStaticObstacle(px + 8, pz, 4.8, "both");
+      }
     }
 
     // Các khối nhà kho & nhà thị trấn cảng
@@ -242,6 +247,12 @@ window.BattleCoastalProps = (function () {
       ag.add(makeBox(4.4, 1.8, 4.4, new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 }), -10.5, 8.8, 0));
 
       group.add(ag);
+      if (window.BattleMap && window.BattleMap.addStaticObstacle) {
+        var ca = Math.cos(sp.rot), sa = Math.sin(sp.rot);
+        window.BattleMap.addStaticObstacle(sp.x + 12.5 * ca - 8 * sa, sp.z - 12.5 * sa - 8 * ca, 6.5, "ground");
+        window.BattleMap.addStaticObstacle(sp.x + 12.5 * ca + 8 * sa, sp.z - 12.5 * sa + 8 * ca, 6.5, "ground");
+        window.BattleMap.addStaticObstacle(sp.x - 10.5 * ca, sp.z + 10.5 * sa, 3.6, "ground");
+      }
     }
   }
 
@@ -318,6 +329,9 @@ window.BattleCoastalProps = (function () {
       roofInst.instanceMatrix.needsUpdate = true;
       group.add(wallInst);
       group.add(roofInst);
+      if (window.BattleMap && window.BattleMap.addStaticObstacle) {
+        for (var vi = 0; vi < villages.length; vi++) window.BattleMap.addStaticObstacle(villages[vi].x, villages[vi].z, 12.5, "ground");
+      }
     }
   }
 

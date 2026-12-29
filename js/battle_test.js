@@ -11,6 +11,69 @@ window.BattleTestMode = (function () {
   var currentFps = 60;
   var hudEl = null;
 
+  var gridOverlayEnabled = false;
+  var gridOverlayGroup = null;
+  var gridBtnEl = null;
+
+  function clearGridOverlay() {
+    if (gridOverlayGroup && gridOverlayGroup.parent) {
+      gridOverlayGroup.parent.remove(gridOverlayGroup);
+      if (window.Engine3D && window.Engine3D.disposeObject3D) {
+        window.Engine3D.disposeObject3D(gridOverlayGroup);
+      }
+    }
+    gridOverlayGroup = null;
+  }
+
+  function buildGridOverlay() {
+    clearGridOverlay();
+    if (!gridOverlayEnabled || !active || !window.BattlePathfinding || !window.BattlePathfinding.getGridDebugInfo || !window.Engine3D) return;
+    var info = window.BattlePathfinding.getGridDebugInfo();
+    if (!info || !info.gridLand) return;
+
+    var world = window.Engine3D.getWorldGroup();
+    gridOverlayGroup = new THREE.Group();
+    gridOverlayGroup.name = "test_grid_walkable_overlay";
+
+    var total = info.cols * info.rows;
+    var cellGeo = new THREE.PlaneGeometry(info.cellSize * 0.88, info.cellSize * 0.88);
+    cellGeo.rotateX(-Math.PI / 2);
+    var inst = new THREE.InstancedMesh(
+      cellGeo,
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.36, depthWrite: false }),
+      total
+    );
+    var dummy = new THREE.Object3D();
+    var cWalk = new THREE.Color(0x22c55e);
+    var cBridge = new THREE.Color(0x38bdf8);
+    var cBlock = new THREE.Color(0xef4444);
+
+    for (var r = 0; r < info.rows; r++) {
+      for (var c = 0; c < info.cols; c++) {
+        var idx = r * info.cols + c;
+        var wx = -info.halfW + (c + 0.5) * info.cellSize;
+        var wz = -info.halfH + (r + 0.5) * info.cellSize;
+        var wy = (window.BattleMap && window.BattleMap.getHeightAt) ? window.BattleMap.getHeightAt(wx, wz) + 0.35 : 0.5;
+        dummy.position.set(wx, wy, wz);
+        dummy.updateMatrix();
+        inst.setMatrixAt(idx, dummy.matrix);
+        var val = info.gridLand[idx];
+        inst.setColorAt(idx, val === 2 ? cBridge : (val === 1 ? cWalk : cBlock));
+      }
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    gridOverlayGroup.add(inst);
+    world.add(gridOverlayGroup);
+  }
+
+  function toggleGridOverlay() {
+    gridOverlayEnabled = !gridOverlayEnabled;
+    if (gridBtnEl) gridBtnEl.classList.toggle("active", gridOverlayEnabled);
+    if (gridOverlayEnabled) buildGridOverlay();
+    else clearGridOverlay();
+  }
+
   var debugEnabled = false;
   var debugGroup = null;
   var debugBtnEl = null;
@@ -178,6 +241,12 @@ window.BattleTestMode = (function () {
       debugBtnEl.classList.toggle("active", debugEnabled);
       debugBtnEl.onclick = function (e) { e.stopPropagation(); toggleDebugOverlay(); };
     }
+    gridBtnEl = document.getElementById("btn-test-grid");
+    if (gridBtnEl) {
+      gridBtnEl.classList.remove("hidden");
+      gridBtnEl.classList.toggle("active", gridOverlayEnabled);
+      gridBtnEl.onclick = function (e) { e.stopPropagation(); toggleGridOverlay(); };
+    }
 
     var testCountry = buildTestCountry(t);
     var army = buildFullArmySelection();
@@ -207,8 +276,11 @@ window.BattleTestMode = (function () {
     active = false;
     if (hudEl) hudEl.classList.add("hidden");
     if (debugBtnEl) debugBtnEl.classList.add("hidden");
+    if (gridBtnEl) gridBtnEl.classList.add("hidden");
     debugEnabled = false;
+    gridOverlayEnabled = false;
     clearDebugGroup();
+    clearGridOverlay();
   }
 
   function updatePerf(dtRealSec) {

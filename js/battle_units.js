@@ -374,9 +374,12 @@ window.BattleUnits = (function () {
     return 1.16;
   }
 
-  // Tách va chạm cứng giữa các đơn vị cùng tầng (không đè lên nhau kể cả ở cầu và khi vừa thả)
+  // Tách va chạm cứng giữa các đơn vị cùng tầng (tuyệt đối không đẩy lính/xe rơi khỏi cầu xuống nước)
   function resolveHardUnitSeparation(u) {
     if (!u || !u.alive || u.isBuilding || u.isMine) return;
+    var tMod = (window.BattleMap && window.BattleMap.getActiveTerrainMod) ? window.BattleMap.getActiveTerrainMod() : null;
+    var onBridge = Boolean(!u.isAir && !u.isNaval && tMod && tMod.isBridge && tMod.isBridge(u.x, u.z));
+
     for (var i = 0; i < units.length; i++) {
       var o = units[i];
       if (!o.alive || o === u || o.isMine) continue;
@@ -384,15 +387,20 @@ window.BattleUnits = (function () {
       if (Boolean(o.isNaval) !== Boolean(u.isNaval)) continue;
       var dx = u.x - o.x;
       var dz = u.z - o.z;
-      var minDist = u.radius + o.radius + (u.isAir ? 1.6 : 0.35);
+      var minDist = u.radius + o.radius + (u.isAir ? 1.6 : (onBridge ? 0.15 : 0.35));
       var d2 = dx * dx + dz * dz;
       if (d2 < minDist * minDist) {
         var d = Math.sqrt(d2);
         var nx = d > 0.001 ? dx / d : Math.cos(u.bobPhase);
         var nz = d > 0.001 ? dz / d : Math.sin(u.bobPhase);
-        var overlap = (minDist - d) * (o.isBuilding ? 1.0 : 0.55);
-        u.x += nx * overlap;
-        u.z += nz * overlap;
+        var overlap = (minDist - d) * (o.isBuilding ? 1.0 : (onBridge ? 0.25 : 0.55));
+        var candX = u.x + nx * overlap;
+        var candZ = u.z + nz * overlap;
+        if (!u.isAir && !u.isNaval && window.BattleMap && window.BattleMap.isWater && window.BattleMap.isWater(candX, candZ)) {
+          continue;
+        }
+        u.x = candX;
+        u.z = candZ;
       }
     }
   }
@@ -456,10 +464,19 @@ window.BattleUnits = (function () {
 
     var isAir = Boolean(cfg.isAir || isAirType(type));
     var isNaval = Boolean(cfg.isNaval || isNavalType(type));
-    var baseY = isNaval ? 0.04 : (window.BattleMap && window.BattleMap.getHeightAt ? window.BattleMap.getHeightAt(opts.x || 0, opts.z || 0) : 0);
+    var spawnX = opts.x || 0;
+    var spawnZ = opts.z || 0;
+    // Đơn vị mặt đất KHÔNG BAO GIỜ xuất hiện dưới nước: nếu sai vị trí thì tự dời vào đất gần nhất
+    if (!isAir && !isNaval && type !== "mine" && window.BattleMap && window.BattleMap.isLand && !window.BattleMap.isLand(spawnX, spawnZ)) {
+      var safeLand = window.BattleMap.findNearestLandPoint ? window.BattleMap.findNearestLandPoint(spawnX, spawnZ, 80) : null;
+      if (safeLand) { spawnX = safeLand.x; spawnZ = safeLand.z; }
+    }
+    opts.x = spawnX;
+    opts.z = spawnZ;
+    var baseY = isNaval ? 0.04 : (window.BattleMap && window.BattleMap.getHeightAt ? window.BattleMap.getHeightAt(spawnX, spawnZ) : 0);
 
     var root = new THREE.Group();
-    root.position.set(opts.x || 0, isAir ? 0 : baseY, opts.z || 0);
+    root.position.set(spawnX, isAir ? 0 : baseY, spawnZ);
 
     var model = null;
     var flyHeight = isAir ? (cfg.flyHeight || 8.5) : 0;
@@ -1514,11 +1531,31 @@ window.BattleUnits = (function () {
   }
 
   // Điều hướng né vật cản & đi đúng tâm cầu hẹp trên bản đồ Quần đảo
-  function getSteeredWaypoint(u, tx, tz) {
+  function getSteeredWaypoint(u, tx, tz, dt) {
     if (u.isAir) return { x: tx, z: tz };
     if (window.BattlePathfinding && window.BattlePathfinding.isReady && window.BattlePathfinding.isReady()) {
       var dom = u.deepWaterOnly ? "deep_sea" : (u.isNaval ? "sea" : "ground");
-      return window.BattlePathfinding.findNextWaypoint(u.x, u.z, tx, tz, dom);
+      u.pathTimer = (u.pathTimer || 0) - (dt || 0.016);
+      var goalMoved = Math.hypot((u.pathGoalX || 0) - tx, (u.pathGoalZ || 0) - tz) > 10.0;
+      if (!u.pathWaypoints || u.pathWaypoints.length === 0 || u.pathTimer <= 0 || goalMoved) {
+        u.pathWaypoints = window.BattlePathfinding.findPath(u.x, u.z, tx, tz, dom);
+        u.pathIndex = 0;
+        u.pathTimer = 0.85 + Math.random() * 0.35;
+        u.pathGoalX = tx;
+        u.pathGoalZ = tz;
+      }
+      while (u.pathWaypoints && u.pathIndex < u.pathWaypoints.length - 1) {
+        var pCur = u.pathWaypoints[u.pathIndex];
+        if (Math.hypot(pCur.x - u.x, pCur.z - u.z) < 4.2) {
+          u.pathIndex++;
+        } else {
+          break;
+        }
+      }
+      if (u.pathWaypoints && u.pathIndex < u.pathWaypoints.length) {
+        return u.pathWaypoints[u.pathIndex];
+      }
+      return { x: tx, z: tz };
     }
     if (u.isNaval) return { x: tx, z: tz };
 
@@ -1584,7 +1621,7 @@ window.BattleUnits = (function () {
   function moveUnitToward(u, rawTx, rawTz, dt) {
     if (u.isBuilding || u.speed <= 0) return false;
 
-    var wp = u.unstickGoal ? u.unstickGoal : getSteeredWaypoint(u, rawTx, rawTz);
+    var wp = u.unstickGoal ? u.unstickGoal : getSteeredWaypoint(u, rawTx, rawTz, dt);
     var dx = wp.x - u.x;
     var dz = wp.z - u.z;
     var dist = Math.sqrt(dx * dx + dz * dz);
@@ -1643,20 +1680,23 @@ window.BattleUnits = (function () {
       window.BattleFX.spawnDamageSmoke({ x: u.x - Math.sin(u.rotY) * 2.2, y: 0.14, z: u.z - Math.cos(u.rotY) * 2.2 });
     }
 
-    // Chống kẹt ở cầu hẹp / góc vật cản
+    // Kẹt quá 3 giây thì xóa đường cũ và tìm đường A* lại
     u.stuckCheckTimer += dt;
-    if (u.stuckCheckTimer >= 1.1) {
+    if (u.stuckCheckTimer >= 1.0) {
       var movedDist = Math.hypot(u.x - u.lastCheckX, u.z - u.lastCheckZ);
       u.lastCheckX = u.x;
       u.lastCheckZ = u.z;
       u.stuckCheckTimer = 0;
       if (movedDist < 0.55 && !u.isAir) {
-        var sideSign = Math.random() < 0.5 ? 1 : -1;
-        u.unstickGoal = {
-          x: u.x - dirZ * sideSign * 4.5,
-          z: u.z + dirX * sideSign * 4.5
-        };
+        u.stuckDuration = (u.stuckDuration || 0) + 1.0;
+        if (u.stuckDuration >= 3.0) {
+          u.stuckDuration = 0;
+          u.pathWaypoints = null;
+          u.pathTimer = 0;
+          u.unstickGoal = null;
+        }
       } else {
+        u.stuckDuration = 0;
         u.unstickGoal = null;
       }
     }
@@ -1730,7 +1770,13 @@ window.BattleUnits = (function () {
             ud.afterburners[af].scale.set(1, flick, 1);
           }
         }
-        u.model.position.y = u.flyHeight + Math.sin(elapsedSec * (u.type === "helicopter" ? 3.2 : 2.1) + u.bobPhase) * 0.26;
+        var gH = (window.BattleMap && window.BattleMap.getHeightAt) ? window.BattleMap.getHeightAt(u.x, u.z) : 0;
+        var minAirY = gH + (u.type === "fighter" ? 9.5 : 7.5);
+        var desiredAirY = Math.max(u.flyHeight, minAirY) + Math.sin(elapsedSec * (u.type === "helicopter" ? 3.2 : 2.1) + u.bobPhase) * 0.26;
+        u.model.position.y += (desiredAirY - u.model.position.y) * Math.min(1, Math.max(dt, 0.016) * 5.0);
+        if (u.shadowMesh) {
+          u.shadowMesh.position.y = gH + 0.36;
+        }
       } else if (u.isNaval && u.model) {
         u.model.position.y = Math.sin(elapsedSec * 2.2 + u.bobPhase) * 0.08;
         u.model.rotation.z = Math.sin(elapsedSec * 1.6 + u.bobPhase) * 0.03;

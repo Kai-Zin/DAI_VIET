@@ -58,19 +58,52 @@ window.BattleMap = (function () {
     return activeTerrainMod;
   }
 
-  function addStaticObstacle(x, z, radius) {
-    staticObstacles.push({ x: x, z: z, radius: radius || 4.0 });
+  function addStaticObstacle(x, z, radius, domain) {
+    staticObstacles.push({ x: x, z: z, radius: radius || 4.0, domain: domain || "ground" });
   }
 
   function getStaticObstacles() {
     return staticObstacles;
   }
 
+  // Tính độ cao mặt cầu mượt mà (gồm nhịp chính + 2 nhịp dốc nối êm xuống mặt đất)
+  function getBridgeHeightAt(x, z) {
+    if (!activeTerrainMod || !activeTerrainMod.getBridges) return null;
+    var bridges = activeTerrainMod.getBridges();
+    for (var i = 0; i < bridges.length; i++) {
+      var b = bridges[i];
+      var dx = x - b.x;
+      var dz = z - b.z;
+      var ang = b.angle || 0;
+      var ca = Math.cos(ang);
+      var sa = Math.sin(ang);
+      var lx = dx * ca - dz * sa;
+      var lz = dx * sa + dz * ca;
+
+      var len = usingCoastal4x ? ((b.length || 24) + 6) : (b.length || 30);
+      var w = b.width || 12.0;
+      var mainHalf = len * 0.34;
+      var rampLen = len * 0.28 + 3.0;
+      var totalHalf = mainHalf + rampLen;
+
+      if (Math.abs(lx) <= w * 0.65 && Math.abs(lz) <= totalHalf) {
+        var deckY = (usingCoastal4x ? 4.5 : (b.deckY || 4.8)) + 0.38;
+        if (Math.abs(lz) <= mainHalf) {
+          return deckY;
+        }
+        var t = (Math.abs(lz) - mainHalf) / Math.max(0.5, rampLen);
+        t = Math.max(0, Math.min(1, t));
+        var groundH = Math.max(1.5, activeTerrainMod.getHeightAt(x, z));
+        return deckY * (1 - t) + groundH * t;
+      }
+    }
+    return null;
+  }
+
   function getHeightAt(x, z) {
     if (activeTerrainMod) {
-      if (activeTerrainMod.isBridge && activeTerrainMod.isBridge(x, z)) {
-        return usingCoastal4x ? 4.85 : 5.15;
-      }
+      var bh = getBridgeHeightAt(x, z);
+      if (bh !== null) return bh;
       return Math.max(0.02, activeTerrainMod.getHeightAt(x, z));
     }
     return hasWater() ? 0.28 : 0.0;
@@ -96,28 +129,39 @@ window.BattleMap = (function () {
     return waterTex;
   }
 
-  function isWater(x, z) {
-    if (activeTerrainMod && activeTerrainMod.isWater) {
-      return activeTerrainMod.isWater(x, z);
+  // HÀM DUY NHẤT quyết định loại địa hình: "bridge" | "water" | "mountain" | "land"
+  // Dùng chung cho vùng đặt quân, tìm đường A*, di chuyển đơn vị và bản đồ nhỏ
+  function getTerrainCellType(x, z) {
+    if (activeTerrainMod) {
+      if (getBridgeHeightAt(x, z) !== null) return "bridge";
+      var h = activeTerrainMod.getHeightAt ? activeTerrainMod.getHeightAt(x, z) : 0;
+      if (h < 0.08) return "water";
+      if (activeTerrainMod.isHighMountain && activeTerrainMod.isHighMountain(x, z)) return "mountain";
+      return "land";
     }
-    if (currentTerrain === "land") return false;
-    if (currentTerrain === "coastal") return z > 6.5;
+    if (currentTerrain === "land") return "land";
+    if (currentTerrain === "coastal") return z > 6.5 ? "water" : "land";
     if (currentTerrain === "combined") {
-      if (x >= 26 && z <= 20) return false;
-      return z > 7.5;
+      if (x >= 26 && z <= 20) return "land";
+      return z > 7.5 ? "water" : "land";
     }
     if (currentTerrain === "archipelago") {
-      if (x >= -56 && x <= -28 && z >= -22 && z <= 12) return false;
-      if (x >= -14 && x <= 12 && z >= -20 && z <= 9) return false;
-      if (x >= 22 && x <= 56 && z >= -25 && z <= 14) return false;
-      if (x >= -29 && x <= -13 && z >= -6.5 && z <= 1.5) return false;
-      if (x >= 11 && x <= 23 && z >= -6.5 && z <= 1.5) return false;
-      return true;
+      if (x >= -56 && x <= -28 && z >= -22 && z <= 12) return "land";
+      if (x >= -14 && x <= 12 && z >= -20 && z <= 9) return "land";
+      if (x >= 22 && x <= 56 && z >= -25 && z <= 14) return "land";
+      if (x >= -29 && x <= -13 && z >= -6.5 && z <= 1.5) return "bridge";
+      if (x >= 11 && x <= 23 && z >= -6.5 && z <= 1.5) return "bridge";
+      return "water";
     }
-    return false;
+    return "land";
   }
 
-  function isLand(x, z) { return !isWater(x, z); }
+  function isBridge(x, z) { return getTerrainCellType(x, z) === "bridge"; }
+  function isWater(x, z) { return getTerrainCellType(x, z) === "water"; }
+  function isLand(x, z) {
+    var t = getTerrainCellType(x, z);
+    return t === "land" || t === "bridge";
+  }
   function hasWater() { return currentTerrain !== "land"; }
   function getTerrainType() { return currentTerrain; }
   function getBattleMode() { return currentBattleMode; }
@@ -669,10 +713,11 @@ window.BattleMap = (function () {
       var nearLand = findNearestLandPoint(clamped.x, clamped.z, 24);
       if (nearLand) return nearLand;
     }
-    // Đẩy lính & xe tránh vật cản cứng (nhà, pháo đài, công trình)
+    // Đẩy lính & xe tránh vật cản cứng (nhà, pháo đài, cầu cảng, công trình)
     var rUnit = unitRadius || 1.8;
     for (var s = 0; s < staticObstacles.length; s++) {
       var ob = staticObstacles[s];
+      if (ob.domain === "sea") continue;
       var dx = clamped.x - ob.x;
       var dz = clamped.z - ob.z;
       var minD = ob.radius + rUnit;
@@ -688,6 +733,21 @@ window.BattleMap = (function () {
 
   function resolveNavalMove(x, z, unitRadius, prevX, prevZ) {
     var clamped = clampToMap(x, z, unitRadius || 2.5);
+    var rShip = unitRadius || 2.8;
+    // Đẩy tàu tránh đê chắn sóng, cầu cảng và công trình ven biển
+    for (var s = 0; s < staticObstacles.length; s++) {
+      var ob = staticObstacles[s];
+      if (ob.domain !== "sea" && ob.domain !== "both") continue;
+      var dx = clamped.x - ob.x;
+      var dz = clamped.z - ob.z;
+      var minD = ob.radius + rShip;
+      var d2 = dx * dx + dz * dz;
+      if (d2 < minD * minD && d2 > 0.0001) {
+        var d = Math.sqrt(d2);
+        clamped.x = ob.x + (dx / d) * minD;
+        clamped.z = ob.z + (dz / d) * minD;
+      }
+    }
     var validSea = activeTerrainMod && activeTerrainMod.isOcean
       ? activeTerrainMod.isOcean(clamped.x, clamped.z)
       : isWater(clamped.x, clamped.z);
@@ -724,6 +784,8 @@ window.BattleMap = (function () {
     getDefenseKind: getDefenseKind,
     isLayeredDefense: isLayeredDefense,
     hasWater: hasWater,
+    getTerrainCellType: getTerrainCellType,
+    isBridge: isBridge,
     isWater: isWater,
     isLand: isLand,
     findNearestLandPoint: findNearestLandPoint,

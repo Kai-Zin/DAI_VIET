@@ -1636,3 +1636,222 @@ body, button, input, select, textarea {
   touch-action: manipulation;
   box-shadow: 0 6px 20px rgba(21, 128, 61, 0.55);
 }
+
+
+/* ===== TỐI ƯU HUD GỌN GÀNG CHO ĐIỆN THOẠI (v1.0.12) ===== */
+/* 1. Thanh trên cùng thu gọn thành 1 góc nhỏ phía trên-trái (chỉ số) + góc trên-phải (Tạm dừng / Rút lui) */
+#battle-hud .battle-top-strip {
+  top: max(4px, env(safe-area-inset-top));
+  left: max(6px, env(safe-area-inset-left));
+  right: auto;
+  width: auto;
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(11, 18, 32, 0.72);
+  gap: 8px;
+}
+
+.battle-top-left {
+  min-height: 24px;
+  gap: 7px;
+}
+
+.battle-stat-chip {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.battle-top-right {
+  position: fixed;
+  top: max(4px, env(safe-area-inset-top));
+  right: max(6px, env(safe-area-inset-right));
+  min-height: 28px;
+  gap: 4px;
+  padding: 2px 4px;
+  background: rgba(11, 18, 32, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 8px;
+  backdrop-filter: blur(4px);
+}
+
+.battle-top-btn {
+  min-width: 28px;
+  min-height: 24px;
+  padding: 0 7px;
+  border-left: none;
+  border-radius: 5px;
+  font-size: 11px;
+}
+
+/* 2. Bản đồ nhỏ (Minimap) thu nhỏ & di chuyển lên góc trên-phải */
+#battle-minimap-wrap {
+  top: max(36px, calc(34px + env(safe-area-inset-top)));
+  right: max(6px, env(safe-area-inset-right));
+  bottom: auto;
+  left: auto;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(11, 18, 32, 0.76);
+}
+
+#battle-minimap {
+  width: 98px;
+  height: 62px;
+  border-radius: 4px;
+}
+
+/* 3. HUD Chỉ huy (3 tướng cạnh trái) thu nhỏ gọn */
+#battle-commanders-bar {
+  left: max(6px, env(safe-area-inset-left));
+  gap: 5px;
+}
+
+.cmd-portrait-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border-width: 1.5px;
+}
+
+.cmd-svg,
+.cmd-svg svg {
+  width: 27px;
+  height: 27px;
+}
+
+.cmd-order-dot {
+  width: 15px;
+  height: 15px;
+  font-size: 9px;
+  bottom: -3px;
+  right: -3px;
+}
+
+#battle-commander-menu {
+  left: max(46px, calc(44px + env(safe-area-inset-left)));
+  padding: 5px;
+  gap: 3px;
+  min-width: 118px;
+  border-radius: 9px;
+}
+
+.cmd-menu-title {
+  font-size: 10px;
+  padding-bottom: 3px;
+}
+
+.cmd-order-btn {
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+/* 4. HUD viện trợ (Bộ / Biển / Không) gom gọn vào góc dưới-phải cùng ICBM */
+#battle-hud .battle-bottom-bar {
+  left: auto;
+  transform: none;
+  right: max(62px, calc(58px + env(safe-area-inset-right)));
+  bottom: max(6px, env(safe-area-inset-bottom));
+  padding: 3px;
+  gap: 4px;
+  border-radius: 9px;
+}
+
+.battle-cat-btn {
+  min-width: 48px;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 11px;
+  border-radius: 6px;
+}
+
+.icbm-corner-btn {
+  bottom: max(6px, env(safe-area-inset-bottom));
+  right: max(6px, env(safe-area-inset-right));
+  min-width: 48px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+/* Thanh binh chủng bật ra gọn gàng phía trên cụm nút góc dưới-phải */
+#battle-hud .battle-reinforce-tray {
+  left: auto;
+  transform: none;
+  right: max(6px, env(safe-area-inset-right));
+  bottom: max(44px, calc(42px + env(safe-area-inset-bottom)));
+  max-width: calc(100vw - 54px);
+  padding: 5px;
+  gap: 4px;
+  border-radius: 9px;
+}
+
+#battle-hud .tray-unit-btn {
+  min-width: 54px;
+  min-height: 50px;
+  padding: 4px 4px 3px;
+  gap: 2px;
+  border-radius: 8px;
+}
+
+#battle-hud .unit-svg-icon,
+#battle-hud .unit-svg-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+#battle-hud .unit-full-name {
+  font-size: 9px;
+  max-width: 56px;
+}
+
+#battle-hud .unit-qty-badge {
+  min-width: 15px;
+  height: 13px;
+  font-size: 9px;
+  top: 2px;
+  right: 2px;
+}
+
+/* Điều chỉnh nhãn FPS & nút Test Debug xuống dưới góc trên-trái */
+#test-perf-hud {
+  top: max(36px, calc(34px + env(safe-area-inset-top)));
+  left: max(6px, env(safe-area-inset-left));
+  font-size: 10px;
+  padding: 2px 6px;
+}
+
+#btn-test-debug {
+  top: max(60px, calc(58px + env(safe-area-inset-top))) !important;
+  left: max(6px, env(safe-area-inset-left)) !important;
+  min-height: 24px !important;
+  font-size: 10px !important;
+  padding: 0 7px !important;
+}
+
+@media (max-height: 460px), (max-width: 820px) {
+  #battle-minimap {
+    width: 86px;
+    height: 54px;
+  }
+}
+
+
+/* ===== SỬA LỖI NÚT RÚT LUI ĐÈ THANH TRẠNG THÁI (v1.0.13) ===== */
+#battle-hud .battle-top-strip {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transform: none !important;
+  filter: none !important;
+}
+
+#battle-hud .battle-top-right {
+  position: fixed;
+  top: max(4px, env(safe-area-inset-top));
+  right: max(6px, env(safe-area-inset-right));
+  left: auto;
+  z-index: 28;
+}

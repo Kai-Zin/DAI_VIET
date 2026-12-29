@@ -1131,16 +1131,18 @@ window.GameBattle = (function () {
   function onBattleTap(hits, groundPoint) {
     if (phase !== "prep" && phase !== "fighting") return;
 
-    // Chạm ra ngoài khay chọn quân -> đóng khay
+    // Chạm vào map chiến -> ẩn ngay các HUD đang mở để chọn (khay quân, menu tướng), chỉ giữ HUD ngoài cùng
+    var hadOpenHud = false;
     if (window.BattleCommanders && window.BattleCommanders.isMenuOpen && window.BattleCommanders.isMenuOpen()) {
       window.BattleCommanders.closeMenu();
-      return;
+      hadOpenHud = true;
     }
     if (activeCategory) {
       activeCategory = null;
       renderCategoryControls();
-      return;
+      hadOpenHud = true;
     }
+    if (hadOpenHud) return;
 
     if (window.BattleICBM && window.BattleICBM.isPlacingVehicle && window.BattleICBM.isPlacingVehicle()) {
       if (groundPoint && window.BattleICBM.placeVehicleAt(groundPoint.x, groundPoint.z)) {

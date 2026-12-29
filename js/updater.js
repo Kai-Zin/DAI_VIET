@@ -1,10 +1,9 @@
-// Hệ thống cập nhật trực tiếp trong game (OTA) bằng @capgo/capacitor-updater (chế độ thủ công, miễn phí)
+// Hệ thống cập nhật trực tiếp trong game (OTA) bằng @capgo/capacitor-updater (v1.0.14)
 // - Đọc version.json từ GitHub Releases (kho Public, không cần token)
-// - Gọi notifyAppReady() khi khởi động để bản lỗi tự quay về bản cũ
-// - Tự động lưu game trước khi cập nhật, giữ nguyên file lưu (localStorage)
-// - Không có mạng thì bỏ qua êm ái, vào game bình thường
+// - Tự động phân giải link chuyển hướng (redirect) của GitHub sang CDN trực tiếp trước khi tải OTA
+// - Tự thử lại nếu lỗi mạng tạm thời, hiển thị rõ lý do lỗi và có nút dự phòng tải APK nếu cần
+// - Gọi notifyAppReady() khi khởi động để bản lỗi tự quay về bản cũ, giữ nguyên file lưu (localStorage)
 window.GameUpdater = (function () {
-  // ĐỔI "TEN_REPO_CUA_BAN" thành đúng tên repository GitHub của bạn (VD: "Kai-Zin/dai-chien-luoc-3d")
   var GITHUB_REPO = "Kai-Zin/DAI_VIET";
 
   var currentWebVersion = window.APP_WEB_VERSION || "1.0.0";
@@ -71,7 +70,7 @@ window.GameUpdater = (function () {
   function fetchVersionJson() {
     var url = "https://github.com/" + GITHUB_REPO + "/releases/latest/download/version.json?t=" + Date.now();
     var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    var timer = controller ? setTimeout(function () { controller.abort(); }, 8000) : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, 10000) : null;
 
     var opts = { cache: "no-store" };
     if (controller) opts.signal = controller.signal;
@@ -83,6 +82,24 @@ window.GameUpdater = (function () {
     }).catch(function (err) {
       if (timer) clearTimeout(timer);
       throw err;
+    });
+  }
+
+  // Phân giải link chuyển hướng 302 của GitHub Releases sang link CDN trực tiếp để CapacitorUpdater tải mượt trên Android
+  function resolveDirectUrl(rawUrl) {
+    if (!rawUrl) return Promise.resolve(rawUrl);
+    var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, 7000) : null;
+    var opts = { method: "HEAD", redirect: "follow", cache: "no-store" };
+    if (controller) opts.signal = controller.signal;
+
+    return fetch(rawUrl, opts).then(function (res) {
+      if (timer) clearTimeout(timer);
+      if (res && res.ok && res.url) return res.url;
+      return rawUrl;
+    }).catch(function () {
+      if (timer) clearTimeout(timer);
+      return rawUrl;
     });
   }
 
@@ -100,9 +117,7 @@ window.GameUpdater = (function () {
       els.btnConfirm.textContent = "Tải APK mới";
       els.btnConfirm.disabled = false;
       els.btnConfirm.onclick = function () {
-        if (window.GameState && window.GameState.save) {
-          window.GameState.save();
-        }
+        if (window.GameState && window.GameState.save) window.GameState.save();
         var apkLink = remote.apkUrl || ("https://github.com/" + GITHUB_REPO + "/releases/latest");
         window.open(apkLink, "_system");
       };
@@ -143,6 +158,22 @@ window.GameUpdater = (function () {
     els.overlay.classList.remove("hidden");
   }
 
+  function downloadWithRetry(plugin, primaryUrl, fallbackUrl, versionStr) {
+    return plugin.download({
+      url: primaryUrl,
+      version: versionStr
+    }).catch(function (firstErr) {
+      if (fallbackUrl && fallbackUrl !== primaryUrl) {
+        setProgress(10, "Đang thử lại máy chủ dự phòng...");
+        return plugin.download({
+          url: fallbackUrl,
+          version: versionStr
+        });
+      }
+      throw firstErr;
+    });
+  }
+
   function startOtaDownload(remote) {
     var plugin = getUpdaterPlugin();
     if (!plugin || !isNativeAndroid()) {
@@ -153,7 +184,6 @@ window.GameUpdater = (function () {
       return;
     }
 
-    // Lưu game trước khi cập nhật để không bao giờ mất file lưu
     if (window.GameState && window.GameState.save) {
       window.GameState.save();
     }
@@ -161,12 +191,14 @@ window.GameUpdater = (function () {
     isDownloading = true;
     if (els.btnConfirm) els.btnConfirm.disabled = true;
     if (els.btnLater) els.btnLater.disabled = true;
-    setProgress(5, "Đang tải bản v" + remote.version + "...");
+    setProgress(4, "Đang kết nối máy chủ tải v" + remote.version + "...");
 
     if (downloadListener && downloadListener.remove) {
       try { downloadListener.remove(); } catch (e) {}
       downloadListener = null;
     }
+
+    var rawBundleUrl = remote.bundleUrl || ("https://github.com/" + GITHUB_REPO + "/releases/latest/download/dist.zip");
 
     Promise.resolve(plugin.addListener("download", function (info) {
       if (info && typeof info.percent === "number") {
@@ -174,10 +206,10 @@ window.GameUpdater = (function () {
       }
     })).then(function (handle) {
       downloadListener = handle;
-      return plugin.download({
-        url: remote.bundleUrl,
-        version: String(remote.version)
-      });
+      return resolveDirectUrl(rawBundleUrl);
+    }).then(function (directUrl) {
+      setProgress(8, "Đang tải gói cập nhật v" + remote.version + "...");
+      return downloadWithRetry(plugin, directUrl, rawBundleUrl, String(remote.version));
     }).then(function (bundle) {
       setProgress(100, "Đang áp dụng bản mới...");
       if (window.GameState && window.GameState.save) {
@@ -186,11 +218,23 @@ window.GameUpdater = (function () {
       return plugin.set(bundle);
     }).catch(function (err) {
       isDownloading = false;
-      if (els.btnConfirm) els.btnConfirm.disabled = false;
-      if (els.btnLater) els.btnLater.disabled = false;
-      if (els.progressText) els.progressText.textContent = "Tải thất bại. Kiểm tra mạng và thử lại.";
+      var errMsg = (err && (err.message || err.errorMessage)) ? String(err.message || err.errorMessage) : "Lỗi mạng hoặc file zip";
+      if (els.btnConfirm) {
+        els.btnConfirm.textContent = "Thử lại";
+        els.btnConfirm.disabled = false;
+      }
+      if (els.btnLater) {
+        els.btnLater.textContent = "Tải APK";
+        els.btnLater.disabled = false;
+        els.btnLater.onclick = function () {
+          var apkLink = remote.apkUrl || ("https://github.com/" + GITHUB_REPO + "/releases/latest");
+          window.open(apkLink, "_system");
+          hideModal();
+        };
+      }
+      if (els.progressText) els.progressText.textContent = "Lỗi: " + errMsg;
       if (window.GameUI && window.GameUI.showToast) {
-        window.GameUI.showToast("Cập nhật thất bại, đã giữ nguyên bản cũ.");
+        window.GameUI.showToast("Cập nhật thất bại (" + errMsg + "). Đã giữ bản cũ.");
       }
       console.error("Lỗi cập nhật OTA:", err);
     });
@@ -227,13 +271,11 @@ window.GameUpdater = (function () {
         return;
       }
 
-      // Kiểm tra nếu bản mới yêu cầu APK mới hơn APK đang cài
       if (remote.minApkVersion && compareVersions(remote.minApkVersion, currentNativeVersion) > 0) {
         showApkRequiredModal(remote);
         return;
       }
 
-      // Kiểm tra nếu có bản web mới hơn
       if (compareVersions(remote.version, currentWebVersion) > 0) {
         showOtaPromptModal(remote);
         return;
@@ -256,7 +298,6 @@ window.GameUpdater = (function () {
 
     var plugin = getUpdaterPlugin();
     if (plugin && isNativeAndroid()) {
-      // Báo cho plugin biết bản hiện tại chạy ổn -> nếu bản mới lỗi sẽ tự quay về bản cũ
       try {
         plugin.notifyAppReady();
       } catch (e) {

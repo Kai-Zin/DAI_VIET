@@ -189,6 +189,9 @@ window.BattleInlandMap = (function () {
       var hs = houses[i], hy = getHeightAt(hs.x, hs.z);
       group.add(com.makeBox(hs.w, hs.h, hs.d, wallMat, hs.x, hy + hs.h * 0.5, hs.z));
       group.add(com.makeBox(hs.w + 0.5, 0.55, hs.d + 0.5, roofMat, hs.x, hy + hs.h + 0.28, hs.z));
+      if (window.BattleMap && window.BattleMap.addStaticObstacle) {
+        window.BattleMap.addStaticObstacle(hs.x, hs.z, Math.max(hs.w, hs.d) * 0.65, "ground");
+      }
     }
 
     // Chiến hào nhiều lớp chắn ngang thung lũng (3 tuyến phòng ngự)

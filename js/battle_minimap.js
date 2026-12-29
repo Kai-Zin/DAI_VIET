@@ -67,11 +67,14 @@ window.BattleMinimap = (function () {
         for (var px = 0; px < 160; px++) {
           var wx = -halfW + (px / 159) * (halfW * 2);
           var idx = (py * 160 + px) * 4;
-          if (terrainMod.isBridge && terrainMod.isBridge(wx, wz)) {
+          var cType = (window.BattleMap && window.BattleMap.getTerrainCellType)
+            ? window.BattleMap.getTerrainCellType(wx, wz)
+            : "land";
+          if (cType === "bridge") {
             data[idx] = 241; data[idx + 1] = 245; data[idx + 2] = 249; data[idx + 3] = 255;
           } else {
             var h = terrainMod.getHeightAt(wx, wz);
-            if (h < 0.05) {
+            if (cType === "water") {
               var sh = Math.max(0, Math.min(1, (h + 7) / 7));
               data[idx] = Math.round(14 + sh * 24);
               data[idx + 1] = Math.round(58 + sh * 84);

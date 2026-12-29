@@ -466,7 +466,7 @@ window.GameConfig = {
         air:    { minX: -210, maxX: -110, minZ: -135, maxZ: -60 }
       },
       DEFENSE_DEPLOY_ZONES: {
-        ground: { minX: 70, maxX: 180, minZ: -132, maxZ: -38 },
+        ground: { minX: 62, maxX: 136, minZ: -128, maxZ: -82 },
         sea:    { minX: -195, maxX: -85, minZ: -115, maxZ: 115 },
         air:    { minX: 110, maxX: 205, minZ: -135, maxZ: -55 }
       },
@@ -500,12 +500,12 @@ window.GameConfig = {
       WIDTH: 480,
       HEIGHT: 296,
       DEPLOY_ZONES: {
-        ground: { minX: -178, maxX: -104, minZ: 48, maxZ: 102 },
+        ground: { minX: -164, maxX: -112, minZ: 56, maxZ: 92 },
         sea:    { minX: -222, maxX: -148, minZ: -38, maxZ: 34 },
         air:    { minX: -215, maxX: -135, minZ: 68, maxZ: 132 }
       },
       DEFENSE_DEPLOY_ZONES: {
-        ground: { minX: 102, maxX: 176, minZ: -102, maxZ: -44 },
+        ground: { minX: 112, maxX: 164, minZ: -92, maxZ: -56 },
         sea:    { minX: 148, maxX: 222, minZ: -34, maxZ: 38 },
         air:    { minX: 130, maxX: 215, minZ: -132, maxZ: -68 }
       },
@@ -543,7 +543,7 @@ window.GameConfig = {
         air:    { minX: -215, maxX: -125, minZ: -135, maxZ: -62 }
       },
       DEFENSE_DEPLOY_ZONES: {
-        ground: { minX: 80, maxX: 176, minZ: -124, maxZ: -36 },
+        ground: { minX: 105, maxX: 165, minZ: -70, maxZ: -20 },
         sea:    { minX: -215, maxX: -125, minZ: -115, maxZ: 115 },
         air:    { minX: 115, maxX: 205, minZ: -135, maxZ: -60 }
       },
@@ -576,12 +576,12 @@ window.GameConfig = {
       WIDTH: 480,
       HEIGHT: 296,
       DEPLOY_ZONES: {
-        ground: { minX: -182, maxX: -98, minZ: -46, maxZ: 46 },
+        ground: { minX: -176, maxX: -98, minZ: -46, maxZ: 46 },
         sea:    null,
         air:    { minX: -182, maxX: -98, minZ: -116, maxZ: -58 }
       },
       DEFENSE_DEPLOY_ZONES: {
-        ground: { minX: 92, maxX: 180, minZ: -46, maxZ: 46 },
+        ground: { minX: 92, maxX: 174, minZ: -46, maxZ: 46 },
         sea:    null,
         air:    { minX: 92, maxX: 180, minZ: -116, maxZ: -58 }
       },

@@ -182,6 +182,15 @@ window.BattleMapCommon = (function () {
     ag.add(makeBox(3.2, 7.8, 3.2, towerMat, -10.0, 3.9, 0));
     ag.add(makeBox(4.2, 1.6, 4.2, new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 }), -10.0, 8.3, 0));
     group.add(ag);
+    if (window.BattleMap && window.BattleMap.addStaticObstacle) {
+      var ca = Math.cos(rotY || 0), sa = Math.sin(rotY || 0);
+      var pts = [[11.8 * s, -8 * s, 6.2 * s], [11.8 * s, 8 * s, 6.2 * s], [-10.0 * s, 0, 3.5 * s]];
+      for (var pi = 0; pi < pts.length; pi++) {
+        var wx = x + pts[pi][0] * ca + pts[pi][1] * sa;
+        var wz = z - pts[pi][0] * sa + pts[pi][1] * ca;
+        window.BattleMap.addStaticObstacle(wx, wz, pts[pi][2], "ground");
+      }
+    }
   }
 
   // Dựng cụm cầu cảng + cần cẩu + container
@@ -201,6 +210,13 @@ window.BattleMapCommon = (function () {
     pg.add(makeBox(4.2, 1.5, 1.7, cMat1, 4.5, 1.4, 0.9));
     pg.add(makeBox(4.2, 1.5, 1.7, cMat2, 4.5, 1.4, -1.0));
     group.add(pg);
+    if (window.BattleMap && window.BattleMap.addStaticObstacle) {
+      var cp = Math.cos(rotY || 0), sp = Math.sin(rotY || 0);
+      var offs = [-8, 0, 8];
+      for (var oi = 0; oi < offs.length; oi++) {
+        window.BattleMap.addStaticObstacle(x + offs[oi] * cp, z - offs[oi] * sp, 4.8, "both");
+      }
+    }
   }
 
   // Dựng pháo đài ven biển/trên đỉnh đảo
@@ -226,6 +242,9 @@ window.BattleMapCommon = (function () {
     barrel.position.set(-5.8, 7.2, 0);
     fg.add(barrel);
     group.add(fg);
+    if (window.BattleMap && window.BattleMap.addStaticObstacle) {
+      window.BattleMap.addStaticObstacle(x, z, 11.2, "both");
+    }
   }
 
   // Dựng hạm đội cảnh nền chi tiết (tàu sân bay + tàu hộ tống)
