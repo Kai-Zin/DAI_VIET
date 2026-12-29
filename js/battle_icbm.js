@@ -87,7 +87,7 @@ window.BattleICBM = (function () {
     var opts = options || {};
     activeCountry = countryCfg || null;
     isDefenseBattle = Boolean(opts.isDefense);
-    isCountryScoutedFlag = isDefenseBattle
+    isCountryScoutedFlag = (isDefenseBattle || (window.BattleTestMode && window.BattleTestMode.isActive && window.BattleTestMode.isActive()))
       ? true
       : Boolean(
           countryCfg &&
@@ -140,6 +140,9 @@ window.BattleICBM = (function () {
   }
 
   function getStockCount() {
+    if (window.BattleTestMode && window.BattleTestMode.isActive && window.BattleTestMode.isActive()) {
+      return window.BattleTestMode.getTestUnitCount("icbm_missile");
+    }
     if (!window.GameState || !window.GameState.getAvailableArmyCount) return 0;
     return window.GameState.getAvailableArmyCount("icbm_missile");
   }
@@ -208,7 +211,9 @@ window.BattleICBM = (function () {
     var clamped = (window.BattleMap && window.BattleMap.clampToDeployZone)
       ? window.BattleMap.clampToDeployZone(x, z, 3.2, "infantry")
       : { x: x, z: z };
-    var baseY = (window.BattleMap && window.BattleMap.hasWater && window.BattleMap.hasWater()) ? 0.28 : 0.02;
+    var baseY = (window.BattleMap && window.BattleMap.getHeightAt)
+      ? window.BattleMap.getHeightAt(clamped.x, clamped.z)
+      : ((window.BattleMap && window.BattleMap.hasWater && window.BattleMap.hasWater()) ? 0.28 : 0.02);
     var rotY = Math.PI / 2;
     var scale = 0.86;
     var launchX = clamped.x - 4.5 * scale;
@@ -249,6 +254,7 @@ window.BattleICBM = (function () {
         launcherPivot: (truck.userData && truck.userData.launcherPivot) ? truck.userData.launcherPivot : null,
         teamRing: teamRing,
         x: clamped.x,
+        y: baseY,
         z: clamped.z,
         launchX: launchX,
         launchZ: launchZ,
@@ -258,6 +264,7 @@ window.BattleICBM = (function () {
       };
     } else {
       deployedVehicle.x = clamped.x;
+      deployedVehicle.y = baseY;
       deployedVehicle.z = clamped.z;
       deployedVehicle.launchX = launchX;
       deployedVehicle.launchZ = launchZ;
@@ -326,13 +333,13 @@ window.BattleICBM = (function () {
     ctx.strokeRect(8, 8, 240, 80);
 
     ctx.fillStyle = "#fef08a";
-    ctx.font = "bold 30px Segoe UI, Arial, sans-serif";
+    ctx.font = "bold 30px system-ui, -apple-system, Roboto, Noto Sans, Arial, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(text, 128, 36);
 
     ctx.fillStyle = "#fca5a5";
-    ctx.font = "bold 17px Segoe UI, Arial, sans-serif";
+    ctx.font = "bold 17px system-ui, -apple-system, Roboto, Noto Sans, Arial, sans-serif";
     ctx.fillText(subText || "VÙNG NỔ ICBM", 128, 68);
     labelObj.tex.needsUpdate = true;
   }
@@ -398,8 +405,9 @@ window.BattleICBM = (function () {
       window.GameAudio.playICBMLaunch();
     }
 
+    var groundY = (window.BattleMap && window.BattleMap.getHeightAt) ? window.BattleMap.getHeightAt(x, z) : 0.2;
     var root = new THREE.Group();
-    root.position.set(x, 0.2, z);
+    root.position.set(x, groundY + 0.15, z);
 
     var ringMat = new THREE.MeshBasicMaterial({
       color: 0xfef08a,
@@ -463,8 +471,9 @@ window.BattleICBM = (function () {
 
   function spawnMushroomCloud(x, z, blastRadius) {
     if (!icbmGroup) return;
+    var cloudY = (window.BattleMap && window.BattleMap.getHeightAt) ? window.BattleMap.getHeightAt(x, z) : 0.15;
     var root = new THREE.Group();
-    root.position.set(x, 0.15, z);
+    root.position.set(x, cloudY + 0.15, z);
 
     var fireballMat = new THREE.MeshBasicMaterial({
       color: 0xfff3b0,
@@ -601,7 +610,10 @@ window.BattleICBM = (function () {
       return false;
     }
 
-    if (!window.GameState || !window.GameState.consumeSingleUnitForBattle("icbm_missile")) {
+    var icbmConsumed = (window.BattleTestMode && window.BattleTestMode.isActive && window.BattleTestMode.isActive())
+      ? window.BattleTestMode.consumeTestUnit("icbm_missile")
+      : (window.GameState && window.GameState.consumeSingleUnitForBattle("icbm_missile"));
+    if (!icbmConsumed) {
       targetingMode = false;
       if (window.GameUI) window.GameUI.showToast("Kho Quân khu đã hết Tên lửa ICBM!");
       return false;
@@ -624,8 +636,9 @@ window.BattleICBM = (function () {
     }
     var willIntercept = interceptChance > 0 && Math.random() < interceptChance;
 
+    var targetY = (window.BattleMap && window.BattleMap.getHeightAt) ? window.BattleMap.getHeightAt(clamped.x, clamped.z) : 0.22;
     var markerGroup = new THREE.Group();
-    markerGroup.position.set(clamped.x, 0.22, clamped.z);
+    markerGroup.position.set(clamped.x, targetY + 0.25, clamped.z);
 
     var fillMat = new THREE.MeshBasicMaterial({
       color: 0xef4444,

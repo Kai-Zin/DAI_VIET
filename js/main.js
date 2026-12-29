@@ -160,6 +160,24 @@
       window.WeatherSystem.update(dtRealSec);
     }
 
+    // Map chiến đấu luôn là ánh sáng ban ngày tươi rõ (không bị tối theo giờ đêm, vẫn giữ mưa/mây/tuyết)
+    if (mode === "battle" && window.Engine3D) {
+      var lights = window.Engine3D.getLights ? window.Engine3D.getLights() : null;
+      if (lights && lights.dir) {
+        lights.dir.intensity = 1.15;
+        lights.dir.color.setHex(0xfff4dc);
+      }
+      if (lights && lights.hemi) {
+        lights.hemi.intensity = 0.85;
+        lights.hemi.color.setHex(0xe0f2fe);
+        lights.hemi.groundColor.setHex(0x647a52);
+      }
+      var sc = window.Engine3D.getScene ? window.Engine3D.getScene() : null;
+      if (sc && sc.fog && sc.fog.density > 0.0008) {
+        sc.fog.density = 0.00055;
+      }
+    }
+
     window.GameUI.update();
     window.Engine3D.render();
   }

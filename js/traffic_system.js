@@ -696,28 +696,27 @@ window.TrafficSystem = (function () {
     var rightZ = dirX;
     var minFactor = 1.0;
 
-    var inYardManeuver =
-      (v.state === "arriving" && v.waypoints && v.wpIndex >= v.waypoints.length - 2) ||
-      (v.state === "departing" && v.wpIndex <= 3);
+    var vWidth = v.type === "tank" || v.type === "spg" || v.type === "apc" ? 2.4 : 1.9;
 
     for (var i = 0; i < vehicles.length; i++) {
       var other = vehicles[i];
       if (!other || other === v || other.fading) continue;
-      if (other.state === "parked" && inYardManeuver) continue;
 
       var ox = other.mesh.position.x - px;
       var oz = other.mesh.position.z - pz;
       var distSq = ox * ox + oz * oz;
-      if (distSq > 196.0) continue;
+      if (distSq > 225.0) continue;
 
       var forward = ox * dirX + oz * dirZ;
       if (forward <= 0.1) continue;
 
+      var oWidth = other.type === "tank" || other.type === "spg" || other.type === "apc" ? 2.4 : 1.9;
       var lateral = Math.abs(ox * rightX + oz * rightZ);
-      var stopGap = (v.length + other.length) * 0.5 + 2.4;
+      var safeLat = (vWidth + oWidth) * 0.5 + 0.55;
+      var stopGap = (v.length + other.length) * 0.5 + (other.state === "parked" ? 1.4 : 2.6);
       var slowGap = stopGap + 5.0;
 
-      if (lateral < 2.25) {
+      if (lateral < safeLat) {
         if (forward < stopGap) return 0;
         if (forward < slowGap) {
           var f = (forward - stopGap) / (slowGap - stopGap);

@@ -1,9 +1,8 @@
-// Điều phối toàn bộ luồng trận đánh thời gian thực (GĐ1 - GĐ5 + Âm thanh Web Audio):
-// - Chế độ Tấn công (start): 4 loại chiến trường Bộ-Biển-Không, Siêu cường phòng thủ 3 lớp, chiến thuật AI riêng theo từng nước
-// - Chế độ Phòng thủ (startDefense - GĐ5C): Địch phản công giành lại lãnh thổ hoặc đánh Quân khu; quân tại chỗ tự phòng thủ & điều khiển trực tiếp
-// - Tích hợp Tên lửa ICBM trong trận (GĐ5B): đặt xe bệ phóng -> chọn tâm nổ (đếm ngược 8s, hồi 60s, trừ kho, Siêu cường có thể đánh chặn)
-// - Khay tiếp viện cố định không nháy DOM, áp dụng cho đủ Lục quân, Không quân & Hải quân ở cả trận tấn công lẫn phòng thủ
-// - Âm thanh phương tiện (xe / máy bay / tàu) khi điều quân, thả tiếp viện và âm báo Thắng / Thua
+// Điều phối trận đánh thời gian thực (v1.0.1 - Cả Tấn công & Phòng thủ):
+// - Thanh trạng thái sát mép trên 1 dòng: % máu Thủ đô/Sở chỉ huy, ĐCH, Dự bị địch, Tạm dừng, Rút lui
+// - Đáy màn hình gọn 3 nút: Bộ / Biển / Không (ẩn Biển nếu nội lục) + nút ICBM ở góc
+// - Mỗi binh chủng có biểu tượng SVG riêng biệt, tên đầy đủ chữ nhỏ bên dưới, không viết tắt
+// - Đặt quân xong tự đánh, vẫn cho chạm ra lệnh xen ngang khi muốn
 window.GameBattle = (function () {
   var phase = "idle"; // "idle" | "prep" | "fighting" | "ended"
   var battleMode = "attack"; // "attack" | "defense"
@@ -12,6 +11,7 @@ window.GameBattle = (function () {
   var activeBattleParams = null;
   var activeDefenseAlert = null;
   var activeDefensePack = null;
+  var isTestModeBattle = false;
 
   var deployedCounts = {};
   var reinforcedCounts = {};
@@ -19,8 +19,8 @@ window.GameBattle = (function () {
   var hudTimer = 0;
   var retreatConfirmAt = 0;
 
+  var activeCategory = null; // "ground" | "sea" | "air" | null
   var placingUnitType = null;
-  var reinforceTrayOpen = false;
   var playerReinforceCooldown = 0;
   var noUnitWarningShown = false;
 
@@ -30,29 +30,49 @@ window.GameBattle = (function () {
 
   var els = {};
   var domBound = false;
-  var trayBuiltForKeys = "";
+  var trayBuiltKey = "";
 
-  var NAVAL_UNITS = ["landing_craft", "patrol_boat", "warship", "submarine", "destroyer"];
+  var DOMAIN_UNITS = {
+    ground: ["infantry", "commando", "engineer", "apc", "tank", "heavy_tank", "howitzer", "spg", "mlrs", "aa_gun"],
+    sea: ["landing_craft", "patrol_boat", "warship", "submarine", "destroyer", "aircraft_carrier"],
+    air: ["uav", "helicopter", "fighter"]
+  };
+
+  var NAVAL_UNITS = DOMAIN_UNITS.sea;
+
+  // Biểu tượng SVG vẽ tay riêng biệt cho từng binh chủng (nhìn là nhận ra ngay)
+  var UNIT_SVG = {
+    infantry: '<svg viewBox="0 0 32 32"><circle cx="16" cy="8" r="3.5" fill="currentColor"/><path d="M11 26v-7l-2-4 3-3h8l3 3-2 4v7h-3v-6h-4v6z" fill="currentColor"/><path d="M21 12l7-4 1 1.8-7 4z" fill="#fde047"/></svg>',
+    commando: '<svg viewBox="0 0 32 32"><path d="M10 9c1-3 11-3 12 0l-1 2H11z" fill="#4ade80"/><circle cx="16" cy="11" r="2.8" fill="currentColor"/><path d="M10 26l2-11h8l2 11h-3l-1-6h-4l-1 6z" fill="currentColor"/><path d="M6 17l7-2M26 14l-6 2" stroke="#facc15" stroke-width="2" stroke-linecap="round"/></svg>',
+    engineer: '<svg viewBox="0 0 32 32"><path d="M11 10a5 5 0 0110 0z" fill="#facc15"/><circle cx="16" cy="12" r="2.6" fill="currentColor"/><path d="M11 26v-9h10v9h-3v-5h-4v5z" fill="currentColor"/><path d="M22 14l5-5M25 7l2 2-5 5" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    apc: '<svg viewBox="0 0 32 32"><path d="M5 19l3-6h15l4 4v4H5z" fill="currentColor"/><rect x="13" y="10" width="6" height="3" fill="#94a3b8"/><path d="M19 11.5h7" stroke="#fde047" stroke-width="2"/><circle cx="9" cy="22" r="2.6" fill="#0f172a" stroke="currentColor" stroke-width="1.5"/><circle cx="16" cy="22" r="2.6" fill="#0f172a" stroke="currentColor" stroke-width="1.5"/><circle cx="23" cy="22" r="2.6" fill="#0f172a" stroke="currentColor" stroke-width="1.5"/></svg>',
+    tank: '<svg viewBox="0 0 32 32"><rect x="6" y="18" width="20" height="6" rx="3" fill="#475569" stroke="currentColor" stroke-width="1.5"/><path d="M8 18l2-4h11l3 4z" fill="currentColor"/><rect x="11" y="10" width="9" height="4" rx="1" fill="currentColor"/><path d="M20 12h9" stroke="#fde047" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    heavy_tank: '<svg viewBox="0 0 32 32"><rect x="4" y="18" width="24" height="7" rx="3.2" fill="#334155" stroke="currentColor" stroke-width="1.8"/><path d="M6 18l3-5h14l3 5z" fill="currentColor"/><rect x="10" y="9" width="11" height="5" rx="1.2" fill="currentColor"/><path d="M21 11.5h9" stroke="#fb923c" stroke-width="3" stroke-linecap="round"/></svg>',
+    howitzer: '<svg viewBox="0 0 32 32"><circle cx="14" cy="22" r="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M6 24h8M12 18l14-9" stroke="#fde047" stroke-width="3" stroke-linecap="round"/><rect x="10" y="16" width="6" height="4" fill="currentColor"/></svg>',
+    spg: '<svg viewBox="0 0 32 32"><rect x="5" y="19" width="20" height="6" rx="2.5" fill="#475569" stroke="currentColor" stroke-width="1.5"/><rect x="8" y="13" width="11" height="6" fill="currentColor"/><path d="M16 14l12-7" stroke="#fb923c" stroke-width="2.8" stroke-linecap="round"/></svg>',
+    mlrs: '<svg viewBox="0 0 32 32"><rect x="5" y="19" width="22" height="5" rx="1.5" fill="currentColor"/><rect x="21" y="14" width="6" height="5" fill="#94a3b8"/><path d="M7 18l10-9 3 3-10 9z" fill="#f97316"/><circle cx="10" cy="25" r="2.2" fill="#0f172a" stroke="currentColor" stroke-width="1.4"/><circle cx="16" cy="25" r="2.2" fill="#0f172a" stroke="currentColor" stroke-width="1.4"/><circle cx="23" cy="25" r="2.2" fill="#0f172a" stroke="currentColor" stroke-width="1.4"/></svg>',
+    aa_gun: '<svg viewBox="0 0 32 32"><rect x="6" y="19" width="20" height="5" rx="2" fill="currentColor"/><rect x="11" y="14" width="10" height="5" fill="#94a3b8"/><path d="M15 14l8-8M18 15l8-8" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/><circle cx="10" cy="25" r="2" fill="currentColor"/><circle cx="22" cy="25" r="2" fill="currentColor"/></svg>',
+    uav: '<svg viewBox="0 0 32 32"><path d="M16 6l2 8 10 3v2l-10-1-1 6 3 2v1.5l-4-1-4 1V26l3-2-1-6-10 1v-2l10-3z" fill="currentColor"/><circle cx="16" cy="11" r="1.6" fill="#38bdf8"/></svg>',
+    helicopter: '<svg viewBox="0 0 32 32"><path d="M6 10h20" stroke="#fde047" stroke-width="2.2" stroke-linecap="round"/><path d="M16 10v4" stroke="currentColor" stroke-width="2"/><path d="M11 14h10c3 0 5 2 5 4s-2 3-5 3H12l-6-2v-3l5 1z" fill="currentColor"/><path d="M4 15v5" stroke="currentColor" stroke-width="2"/><path d="M11 24h12" stroke="#94a3b8" stroke-width="1.8"/></svg>',
+    fighter: '<svg viewBox="0 0 32 32"><path d="M16 4l2.5 8 9.5 7v2.5l-9.5-2.5-1 6 3.5 2.5V29l-5-1.5-5 1.5v-1.5l3.5-2.5-1-6L4 21.5V19l9.5-7z" fill="currentColor"/><path d="M16 4l1.5 5h-3z" fill="#38bdf8"/></svg>',
+    landing_craft: '<svg viewBox="0 0 32 32"><path d="M4 18h20l4 5H6z" fill="currentColor"/><rect x="8" y="13" width="11" height="5" fill="#94a3b8"/><path d="M24 18l4-5" stroke="#fde047" stroke-width="2.2" stroke-linecap="round"/><path d="M3 25c4-1.5 8 1.5 13 0s9 1.5 13 0" stroke="#38bdf8" stroke-width="1.6" fill="none"/></svg>',
+    patrol_boat: '<svg viewBox="0 0 32 32"><path d="M4 19h22l3-3H18l-2-4H9v4H4z" fill="currentColor"/><path d="M21 15l5-2" stroke="#fde047" stroke-width="1.8"/><path d="M3 23c4-1.5 8 1.5 13 0s9 1.5 13 0" stroke="#38bdf8" stroke-width="1.6" fill="none"/></svg>',
+    warship: '<svg viewBox="0 0 32 32"><path d="M3 20l3 4h20l3-4H3z" fill="currentColor"/><path d="M8 20v-6h5v-3h4v3h5v6z" fill="#94a3b8"/><path d="M15 8v3M22 16h6" stroke="#fde047" stroke-width="1.8"/><path d="M3 26c4-1.2 8 1.2 13 0s9 1.2 13 0" stroke="#38bdf8" stroke-width="1.6" fill="none"/></svg>',
+    submarine: '<svg viewBox="0 0 32 32"><ellipse cx="16" cy="20" rx="12" ry="4" fill="currentColor"/><rect x="13" y="12" width="5" height="5" rx="1" fill="#94a3b8"/><path d="M15.5 9v3" stroke="#fde047" stroke-width="1.8"/><path d="M3 26c4-1.2 8 1.2 13 0s9 1.2 13 0" stroke="#38bdf8" stroke-width="1.6" fill="none"/></svg>',
+    destroyer: '<svg viewBox="0 0 32 32"><path d="M2 20l3 4h22l3-4H2z" fill="currentColor"/><path d="M7 20v-7h4v-4h3v4h4v-3h3v3h4v7z" fill="#94a3b8"/><path d="M12.5 6v3M24 15l5-2M6 16l-4-2" stroke="#fb923c" stroke-width="1.8"/><path d="M2 26c4-1.2 9 1.2 14 0s10 1.2 14 0" stroke="#38bdf8" stroke-width="1.6" fill="none"/></svg>',
+    aircraft_carrier: '<svg viewBox="0 0 32 32"><path d="M2 19h28l-3 5H5z" fill="currentColor"/><rect x="4" y="16" width="24" height="3" fill="#94a3b8"/><rect x="20" y="10" width="4" height="6" fill="currentColor"/><path d="M22 7v3M6 17.5h12" stroke="#fde047" stroke-width="1.6"/><path d="M2 26c4-1.2 9 1.2 14 0s10 1.2 14 0" stroke="#38bdf8" stroke-width="1.6" fill="none"/></svg>'
+  };
 
   function isNavalUnit(uid) {
     return NAVAL_UNITS.indexOf(uid) !== -1;
   }
 
   function getAllowedUnits() {
-    var all = (window.GameConfig && window.GameConfig.BATTLE && window.GameConfig.BATTLE.ALLOWED_UNITS) || [
-      "infantry", "commando", "engineer", "apc", "tank", "heavy_tank", "howitzer", "spg", "mlrs", "aa_gun",
-      "uav", "helicopter", "fighter",
-      "landing_craft", "patrol_boat", "warship", "submarine", "destroyer"
-    ];
+    var all = (window.GameConfig && window.GameConfig.BATTLE && window.GameConfig.BATTLE.ALLOWED_UNITS) || [];
     if (activeTerrain === "land") {
       return all.filter(function (uid) { return !isNavalUnit(uid); });
     }
     return all.slice();
-  }
-
-  function getUnitShortName(uid) {
-    var uCfg = window.GameConfig && window.GameConfig.UNITS && window.GameConfig.UNITS[uid];
-    return (uCfg && (uCfg.shortName || uCfg.name)) || uid;
   }
 
   function getUnitFullName(uid) {
@@ -62,9 +82,9 @@ window.GameBattle = (function () {
 
   function getZoneLabelForUnit(uid) {
     var dom = (window.BattleMap && window.BattleMap.getUnitDomain) ? window.BattleMap.getUnitDomain(uid) : "ground";
-    if (dom === "sea") return "Vùng Biển (màu xanh dương)";
-    if (dom === "air") return "Vùng Không (màu tím)";
-    return battleMode === "defense" ? "Vùng Phòng Thủ Bộ (màu xanh lá)" : "Vùng Bộ (màu xanh lá)";
+    if (dom === "sea") return "Vùng Biển";
+    if (dom === "air") return "Vùng Không";
+    return battleMode === "defense" ? "Vùng Phòng Thủ Bộ" : "Vùng Bộ";
   }
 
   function playOrderAudioForUnits(unitList) {
@@ -72,14 +92,8 @@ window.GameBattle = (function () {
     var dom = "ground";
     for (var i = 0; i < unitList.length; i++) {
       var u = unitList[i];
-      if (u && u.isAir) {
-        dom = "air";
-        break;
-      }
-      if (u && u.isNaval) {
-        dom = "sea";
-        break;
-      }
+      if (u && u.isAir) { dom = "air"; break; }
+      if (u && u.isNaval) { dom = "sea"; break; }
     }
     window.GameAudio.playUnitOrder(dom);
   }
@@ -98,13 +112,8 @@ window.GameBattle = (function () {
     };
   }
 
-  function randRange(min, max) {
-    return min + Math.random() * (max - min);
-  }
-
-  function randInt(min, max) {
-    return Math.floor(min + Math.random() * (max - min + 1));
-  }
+  function randRange(min, max) { return min + Math.random() * (max - min); }
+  function randInt(min, max) { return Math.floor(min + Math.random() * (max - min + 1)); }
 
   function getTotalEnemyReserveCount() {
     var total = 0;
@@ -116,42 +125,28 @@ window.GameBattle = (function () {
   }
 
   function getEffectivePlayerCpLimit() {
+    if (isTestModeBattle) return 9999;
     if (battleMode === "attack" && activeBattleParams && typeof activeBattleParams.playerCpLimit === "number") {
       return activeBattleParams.playerCpLimit;
     }
     return window.GameState ? window.GameState.getCommandPointLimit() : 30;
   }
 
-  function getTotalWarehouseCount() {
-    var total = 0;
-    var allowed = getAllowedUnits();
-    for (var i = 0; i < allowed.length; i++) {
-      total += window.GameState.getAvailableArmyCount(allowed[i]);
-    }
-    return total;
-  }
-
   function cacheDom() {
     els.hud = document.getElementById("battle-hud");
-    els.phaseBadge = document.getElementById("battle-phase-badge");
-    els.airBadge = document.getElementById("battle-air-badge");
-    els.statusText = document.getElementById("battle-status-text");
+    els.capHpText = document.getElementById("battle-capital-hp-text");
     els.cpBadge = document.getElementById("battle-cp-badge");
     els.enemyReserveText = document.getElementById("battle-enemy-reserve");
-    els.capHpFill = document.getElementById("battle-capital-hp-fill");
-    els.capHpText = document.getElementById("battle-capital-hp-text");
+    els.btnBattlePause = document.getElementById("btn-battle-pause");
+    els.btnRetreat = document.getElementById("btn-battle-retreat");
 
     els.btnStart = document.getElementById("btn-battle-start");
-    els.btnSelectAll = document.getElementById("btn-battle-sel-all");
-    els.btnSelectInf = document.getElementById("btn-battle-sel-inf");
-    els.btnSelectArmor = document.getElementById("btn-battle-sel-armor");
-    els.btnSelectSupport = document.getElementById("btn-battle-sel-support");
-    els.btnSelectAir = document.getElementById("btn-battle-sel-air");
-    els.btnSelectNavy = document.getElementById("btn-battle-sel-navy");
-    els.btnReinforceToggle = document.getElementById("btn-reinforce-toggle");
+    els.bottomBar = document.querySelector("#battle-hud .battle-bottom-bar");
+    els.btnCatGround = document.getElementById("btn-cat-ground");
+    els.btnCatSea = document.getElementById("btn-cat-sea");
+    els.btnCatAir = document.getElementById("btn-cat-air");
     els.reinforceTray = document.getElementById("battle-reinforce-tray");
     els.btnIcbm = document.getElementById("btn-battle-icbm");
-    els.btnRetreat = document.getElementById("btn-battle-retreat");
 
     els.resultOverlay = document.getElementById("battle-result-overlay");
     els.resultTitle = document.getElementById("battle-result-title");
@@ -171,108 +166,72 @@ window.GameBattle = (function () {
     return null;
   }
 
+  function toggleCategory(cat) {
+    if (phase !== "fighting") return;
+    if (cat === "sea" && activeTerrain === "land") return;
+
+    if (window.BattleICBM) {
+      if (window.BattleICBM.isTargeting()) window.BattleICBM.setTargeting(false);
+      if (window.BattleICBM.isPlacingVehicle()) window.BattleICBM.setPlacingVehicle(false);
+    }
+
+    if (activeCategory === cat) {
+      activeCategory = null;
+      setPlacingMode(null);
+    } else {
+      activeCategory = cat;
+      if (placingUnitType) setPlacingMode(null);
+    }
+    renderCategoryControls();
+    updateIcbmButtonUI();
+  }
+
   function bindDomOnce() {
     if (domBound) return;
     cacheDom();
     domBound = true;
 
     if (els.btnStart) {
-      els.btnStart.addEventListener("click", function () {
+      var handleStartTap = function (e) {
+        if (e) {
+          e.stopPropagation();
+          if (e.cancelable) e.preventDefault();
+        }
         if (phase === "prep") beginFighting();
-      });
+      };
+      els.btnStart.addEventListener("pointerup", handleStartTap);
+      els.btnStart.addEventListener("click", handleStartTap);
     }
 
-    if (els.btnSelectAll) {
-      els.btnSelectAll.addEventListener("click", function () {
-        cancelSpecialModes();
-        var n = window.BattleUnits.selectByFilter("all");
-        updateSelectionButtons("all");
-        if (window.GameUI) window.GameUI.showToast("Đã chọn tất cả (" + n + " đơn vị)");
-      });
-    }
-
-    if (els.btnSelectInf) {
-      els.btnSelectInf.addEventListener("click", function () {
-        cancelSpecialModes();
-        var n = window.BattleUnits.selectByFilter("infantry_group");
-        updateSelectionButtons("infantry_group");
-        if (window.GameUI) {
-          window.GameUI.showToast(n > 0 ? "Đã chọn Bộ binh / Đặc công / Công binh (" + n + ")" : "Không có bộ binh trên sân.");
-        }
-      });
-    }
-
-    if (els.btnSelectArmor) {
-      els.btnSelectArmor.addEventListener("click", function () {
-        cancelSpecialModes();
-        var n = window.BattleUnits.selectByFilter("armor_group");
-        updateSelectionButtons("armor_group");
-        if (n > 0 && window.GameAudio && window.GameAudio.playVehicle) {
-          window.GameAudio.playVehicle();
-        }
-        if (window.GameUI) {
-          window.GameUI.showToast(n > 0 ? "Đã chọn Thiết giáp / Xe tăng (" + n + ")" : "Không có xe cơ giới trên sân.");
-        }
-      });
-    }
-
-    if (els.btnSelectSupport) {
-      els.btnSelectSupport.addEventListener("click", function () {
-        cancelSpecialModes();
-        var n = window.BattleUnits.selectByFilter("support_group");
-        updateSelectionButtons("support_group");
-        if (window.GameUI) {
-          window.GameUI.showToast(n > 0 ? "Đã chọn Pháo / MLRS / Phòng không (" + n + ")" : "Không có pháo / phòng không trên sân.");
-        }
-      });
-    }
-
-    if (els.btnSelectAir) {
-      els.btnSelectAir.addEventListener("click", function () {
-        cancelSpecialModes();
-        var n = window.BattleUnits.selectByFilter("air_group");
-        updateSelectionButtons("air_group");
-        if (n > 0 && window.GameAudio && window.GameAudio.playAircraft) {
-          window.GameAudio.playAircraft();
-        }
-        if (window.GameUI) {
-          window.GameUI.showToast(n > 0 ? "Đã chọn Không quân (" + n + ")" : "Không có UAV / trực thăng / tiêm kích trên sân.");
-        }
-      });
-    }
-
-    if (els.btnSelectNavy) {
-      els.btnSelectNavy.addEventListener("click", function () {
-        cancelSpecialModes();
-        var n = window.BattleUnits.selectByFilter("navy_group");
-        updateSelectionButtons("navy_group");
-        if (n > 0 && window.GameAudio && window.GameAudio.playShip) {
-          window.GameAudio.playShip();
-        }
-        if (window.GameUI) {
-          window.GameUI.showToast(n > 0 ? "Đã chọn Hải quân (" + n + " tàu)" : "Không có tàu Hải quân trên mặt biển.");
-        }
-      });
-    }
-
-    if (els.btnReinforceToggle) {
-      els.btnReinforceToggle.addEventListener("click", function (e) {
+    if (els.btnBattlePause) {
+      els.btnBattlePause.addEventListener("click", function (e) {
         e.stopPropagation();
-        if (phase !== "fighting") return;
-        if (window.BattleICBM) {
-          if (window.BattleICBM.isTargeting()) window.BattleICBM.setTargeting(false);
-          if (window.BattleICBM.isPlacingVehicle()) window.BattleICBM.setPlacingVehicle(false);
+        if (phase !== "prep" && phase !== "fighting") return;
+        var data = window.GameState.data;
+        data.paused = !data.paused;
+        updatePauseBtnUI();
+        if (window.GameUI) {
+          window.GameUI.showToast(data.paused ? "Đã tạm dừng" : "Tiếp tục");
         }
-        if (placingUnitType) {
-          reinforceTrayOpen = false;
-          setPlacingMode(null);
-          if (window.GameUI) window.GameUI.showToast("Đã hủy chọn đặt tiếp viện.");
-          updateIcbmButtonUI();
-          return;
-        }
-        reinforceTrayOpen = !reinforceTrayOpen;
-        renderReinforceTray();
-        updateIcbmButtonUI();
+      });
+    }
+
+    if (els.btnCatGround) {
+      els.btnCatGround.addEventListener("click", function (e) {
+        e.stopPropagation();
+        toggleCategory("ground");
+      });
+    }
+    if (els.btnCatSea) {
+      els.btnCatSea.addEventListener("click", function (e) {
+        e.stopPropagation();
+        toggleCategory("sea");
+      });
+    }
+    if (els.btnCatAir) {
+      els.btnCatAir.addEventListener("click", function (e) {
+        e.stopPropagation();
+        toggleCategory("air");
       });
     }
 
@@ -282,10 +241,20 @@ window.GameBattle = (function () {
         if (phase !== "fighting") return;
         var btn = findTrayUnitButton(e.target);
         if (!btn) return;
-        var uid = btn.getAttribute("data-uid");
-        if (uid) {
-          toggleReinforcePlacement(uid);
+        var cmdDom = btn.getAttribute("data-cmd-domain");
+        if (cmdDom && window.BattleUnits && window.BattleUnits.selectByDomain) {
+          var nSel = window.BattleUnits.selectByDomain(cmdDom);
+          activeCategory = null;
+          setPlacingMode(null);
+          renderCategoryControls();
+          if (window.GameUI) {
+            var cLbl = cmdDom === "sea" ? "Hải quân" : (cmdDom === "air" ? "Không quân" : "Lục quân");
+            window.GameUI.showToast(nSel > 0 ? ("🎯 Đã chọn " + nSel + " " + cLbl + " — chạm bản đồ để ra lệnh") : ("Chưa có " + cLbl + " trên sân"));
+          }
+          return;
         }
+        var uid = btn.getAttribute("data-uid");
+        if (uid) toggleReinforcePlacement(uid);
       });
     }
 
@@ -294,12 +263,18 @@ window.GameBattle = (function () {
         e.stopPropagation();
         if ((phase !== "prep" && phase !== "fighting") || !window.BattleICBM) return;
 
+        activeCategory = null;
+        setPlacingMode(null);
+        renderCategoryControls();
+
         if (phase === "prep") {
           if (window.BattleICBM.isPlacingVehicle()) {
             window.BattleICBM.setPlacingVehicle(false);
-            if (window.GameUI) window.GameUI.showToast("Đã hủy đặt xe bệ phóng ICBM.");
           } else {
-            window.BattleICBM.setPlacingVehicle(true);
+            if (window.BattleICBM.setPlacingVehicle(true) && window.BattleMap && window.BattleMap.setDeployZoneMode) {
+              window.BattleMap.setDeployZoneMode("active_reinforce", "ground");
+              focusCameraOnDeployDomain("ground");
+            }
           }
           updateIcbmButtonUI();
           return;
@@ -308,18 +283,15 @@ window.GameBattle = (function () {
         if (window.BattleICBM.isPlacingVehicle()) {
           window.BattleICBM.setPlacingVehicle(false);
           if (window.BattleMap && window.BattleMap.setDeployZoneMode) {
-            window.BattleMap.setDeployZoneMode("reinforce");
+            window.BattleMap.setDeployZoneMode("hidden");
           }
-          if (window.GameUI) window.GameUI.showToast("Đã hủy đặt xe bệ phóng ICBM.");
         } else if (window.BattleICBM.isTargeting()) {
           window.BattleICBM.setTargeting(false);
-          if (window.GameUI) window.GameUI.showToast("Đã hủy ngắm bắn ICBM.");
         } else {
-          reinforceTrayOpen = false;
-          setPlacingMode(null);
           if (!window.BattleICBM.hasDeployedVehicle()) {
             if (window.BattleICBM.setPlacingVehicle(true) && window.BattleMap && window.BattleMap.setDeployZoneMode) {
               window.BattleMap.setDeployZoneMode("active_reinforce", "ground");
+              focusCameraOnDeployDomain("ground");
             }
           } else {
             window.BattleICBM.setTargeting(true);
@@ -330,7 +302,8 @@ window.GameBattle = (function () {
     }
 
     if (els.btnRetreat) {
-      els.btnRetreat.addEventListener("click", function () {
+      els.btnRetreat.addEventListener("click", function (e) {
+        e.stopPropagation();
         if (phase !== "prep" && phase !== "fighting") return;
         var now = Date.now();
         if (now - retreatConfirmAt < 3500) {
@@ -339,10 +312,7 @@ window.GameBattle = (function () {
         } else {
           retreatConfirmAt = now;
           if (window.GameUI) {
-            var rMsg = battleMode === "defense"
-              ? "Chạm Rút lui lần nữa để bỏ phòng thủ và rút quân còn sống về Quân khu."
-              : "Chạm Rút lui lần nữa để rút toàn bộ quân còn sống về Quân khu.";
-            window.GameUI.showToast(rMsg);
+            window.GameUI.showToast("Chạm Rút lui lần nữa để rút quân về Quân khu");
           }
         }
       });
@@ -363,23 +333,18 @@ window.GameBattle = (function () {
     }
   }
 
-  function cancelSpecialModes() {
-    reinforceTrayOpen = false;
-    setPlacingMode(null);
-    if (window.BattleICBM) {
-      if (window.BattleICBM.isTargeting()) window.BattleICBM.setTargeting(false);
-      if (window.BattleICBM.isPlacingVehicle()) window.BattleICBM.setPlacingVehicle(false);
-      updateIcbmButtonUI();
-    }
+  function updatePauseBtnUI() {
+    if (!els.btnBattlePause) return;
+    var paused = Boolean(window.GameState && window.GameState.data && window.GameState.data.paused);
+    els.btnBattlePause.textContent = paused ? "▶" : "⏸";
+    els.btnBattlePause.title = paused ? "Tiếp tục" : "Tạm dừng";
+    els.btnBattlePause.classList.toggle("paused", paused);
   }
 
-  function updateSelectionButtons(activeKey) {
-    if (els.btnSelectAll) els.btnSelectAll.classList.toggle("active", activeKey === "all");
-    if (els.btnSelectInf) els.btnSelectInf.classList.toggle("active", activeKey === "infantry_group");
-    if (els.btnSelectArmor) els.btnSelectArmor.classList.toggle("active", activeKey === "armor_group");
-    if (els.btnSelectSupport) els.btnSelectSupport.classList.toggle("active", activeKey === "support_group");
-    if (els.btnSelectAir) els.btnSelectAir.classList.toggle("active", activeKey === "air_group");
-    if (els.btnSelectNavy) els.btnSelectNavy.classList.toggle("active", activeKey === "navy_group");
+  function focusCameraOnDeployDomain(dom) {
+    if (!dom || !window.BattleMap || !window.BattleMap.getDeployZoneCenter || !window.Engine3D || !window.Engine3D.setCameraTarget) return;
+    var center = window.BattleMap.getDeployZoneCenter(dom);
+    if (center) window.Engine3D.setCameraTarget(center.x, center.z);
   }
 
   function setPlacingMode(unitType) {
@@ -388,12 +353,10 @@ window.GameBattle = (function () {
       var dom = placingUnitType && window.BattleMap.getUnitDomain
         ? window.BattleMap.getUnitDomain(placingUnitType)
         : null;
-      window.BattleMap.setDeployZoneMode(placingUnitType ? "active_reinforce" : "reinforce", dom);
+      window.BattleMap.setDeployZoneMode(placingUnitType ? "active_reinforce" : "hidden", dom);
+      if (placingUnitType && dom) focusCameraOnDeployDomain(dom);
     }
-    if (placingUnitType) {
-      updateSelectionButtons("");
-    }
-    renderReinforceTray();
+    renderCategoryControls();
   }
 
   function updateIcbmButtonUI() {
@@ -403,33 +366,31 @@ window.GameBattle = (function () {
     if (!show) return;
 
     var st = window.BattleICBM.getHudStatus();
-    var text = "";
+    var text = "☢️ ICBM";
     var isActiveState = false;
     var isDisabled = false;
 
     if (st.placing) {
-      text = "🚚 Đặt xe ICBM (Hủy)";
+      text = "🚚 Hủy";
       isActiveState = true;
     } else if (phase === "prep") {
-      text = st.hasVehicle
-        ? ("🚚 Dời xe ICBM [Kho:" + st.stock + "]")
-        : ("🚚 Đặt xe ICBM [Kho:" + st.stock + "]");
+      text = "☢️ " + st.stock;
       isDisabled = st.stock <= 0;
     } else if (!st.hasVehicle) {
-      text = "🚚 Đặt xe ICBM [Kho:" + st.stock + "]";
+      text = "☢️ " + st.stock;
       isDisabled = st.stock <= 0 || st.remainingLimit <= 0;
     } else if (st.targeting) {
-      text = "☢️ Chọn tâm nổ (Hủy)";
+      text = "🎯 Hủy";
       isActiveState = true;
     } else if (st.cooldown > 0) {
-      text = "☢️ ICBM (" + st.cooldown + "s)";
+      text = "☢️ " + st.cooldown + "s";
       isDisabled = true;
     } else {
-      text = "☢️ Phóng ICBM [" + st.remainingLimit + "/" + st.maxPerBattle + " • Kho:" + st.stock + "]";
+      text = "☢️ " + st.remainingLimit + "/" + st.maxPerBattle;
       isDisabled = !st.canLaunch;
     }
 
-    var cls = "ctrl-btn icbm-btn";
+    var cls = "ctrl-btn icbm-btn icbm-corner-btn";
     if (isActiveState) cls += " icbm-targeting";
     else if (isDisabled) cls += " disabled-btn";
 
@@ -440,36 +401,20 @@ window.GameBattle = (function () {
   function toggleReinforcePlacement(unitType) {
     if (phase !== "fighting") return;
 
-    if (window.BattleICBM) {
-      if (window.BattleICBM.isTargeting()) window.BattleICBM.setTargeting(false);
-      if (window.BattleICBM.isPlacingVehicle()) window.BattleICBM.setPlacingVehicle(false);
-      updateIcbmButtonUI();
-    }
-
     if (placingUnitType === unitType) {
-      reinforceTrayOpen = false;
       setPlacingMode(null);
-      if (window.GameUI) window.GameUI.showToast("Đã hủy chọn đặt tiếp viện.");
       return;
     }
 
     var unitName = getUnitFullName(unitType);
-    if ((activeTerrain === "land" && isNavalUnit(unitType)) ||
-        (window.BattleMap && window.BattleMap.getDeployZoneForUnit && !window.BattleMap.getDeployZoneForUnit(unitType))) {
-      if (window.GameUI) window.GameUI.showToast("Chiến trường nội lục không có vùng biển để thả " + unitName + "!");
-      return;
-    }
-
-    var avail = window.GameState.getAvailableArmyCount(unitType);
+    var avail = (isTestModeBattle && window.BattleTestMode) ? window.BattleTestMode.getTestUnitCount(unitType) : window.GameState.getAvailableArmyCount(unitType);
     if (avail <= 0) {
-      if (window.GameUI) window.GameUI.showToast("Kho Quân khu đã hết " + unitName + "!");
+      if (window.GameUI) window.GameUI.showToast("Kho đã hết " + unitName);
       return;
     }
 
     if (playerReinforceCooldown > 0.05) {
-      if (window.GameUI) {
-        window.GameUI.showToast("Đang chuẩn bị tiếp viện, chờ thêm " + Math.ceil(playerReinforceCooldown) + " giây.");
-      }
+      if (window.GameUI) window.GameUI.showToast("Chờ " + Math.ceil(playerReinforceCooldown) + "s");
       return;
     }
 
@@ -477,93 +422,83 @@ window.GameBattle = (function () {
     var maxCp = getEffectivePlayerCpLimit();
     var unitCp = window.GameState.getUnitCommandPoints(unitType);
     if (curCp + unitCp > maxCp) {
-      if (window.GameUI) {
-        window.GameUI.showToast("Không đủ Điểm chỉ huy (" + curCp + "/" + maxCp + " ĐCH — " + unitName + " cần " + unitCp + " ĐCH).");
-      }
+      if (window.GameUI) window.GameUI.showToast("Không đủ ĐCH (" + curCp + "/" + maxCp + ")");
       return;
     }
 
-    reinforceTrayOpen = false;
+    activeCategory = null;
     setPlacingMode(unitType);
     if (window.GameUI) {
-      window.GameUI.showToast("Chạm vào " + getZoneLabelForUnit(unitType) + " (đang sáng lên) để thả " + unitName + "!");
+      window.GameUI.showToast("Chạm " + getZoneLabelForUnit(unitType) + " để thả " + unitName);
     }
   }
 
-  function buildReinforceTrayDomIfNeeded(availableUnits) {
-    if (!els.reinforceTray) return;
-    var keyStr = availableUnits.join(",");
-    if (trayBuiltForKeys === keyStr) return;
-    trayBuiltForKeys = keyStr;
-
-    els.reinforceTray.innerHTML = "";
-    if (availableUnits.length === 0) {
-      var emptyMsg = document.createElement("span");
-      emptyMsg.style.fontSize = "12px";
-      emptyMsg.style.color = "#94a3b8";
-      emptyMsg.textContent = "Kho Quân khu hiện không còn đơn vị dự bị phù hợp địa hình.";
-      els.reinforceTray.appendChild(emptyMsg);
-      return;
+  function renderCategoryControls() {
+    var inFight = phase === "fighting";
+    if (els.bottomBar) els.bottomBar.classList.toggle("hidden", !inFight);
+    if (els.btnCatGround) {
+      els.btnCatGround.classList.toggle("hidden", !inFight);
+      els.btnCatGround.classList.toggle("active", activeCategory === "ground" || (placingUnitType && DOMAIN_UNITS.ground.indexOf(placingUnitType) !== -1));
+    }
+    if (els.btnCatSea) {
+      els.btnCatSea.classList.toggle("hidden", !inFight || activeTerrain === "land");
+      els.btnCatSea.classList.toggle("active", activeCategory === "sea" || (placingUnitType && DOMAIN_UNITS.sea.indexOf(placingUnitType) !== -1));
+    }
+    if (els.btnCatAir) {
+      els.btnCatAir.classList.toggle("hidden", !inFight);
+      els.btnCatAir.classList.toggle("active", activeCategory === "air" || (placingUnitType && DOMAIN_UNITS.air.indexOf(placingUnitType) !== -1));
     }
 
-    for (var i = 0; i < availableUnits.length; i++) {
-      var uid = availableUnits[i];
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "ctrl-btn reinforce-btn tray-unit-btn";
-      btn.setAttribute("data-uid", uid);
-      els.reinforceTray.appendChild(btn);
-    }
-  }
-
-  function renderReinforceTray() {
     if (!els.reinforceTray) return;
-    var show = phase === "fighting" && reinforceTrayOpen;
-    els.reinforceTray.classList.toggle("hidden", !show);
+    var showTray = inFight && Boolean(activeCategory);
+    els.reinforceTray.classList.toggle("hidden", !showTray);
+    if (!showTray) return;
+
+    var list = DOMAIN_UNITS[activeCategory] || [];
+    var keyStr = activeCategory + ":" + list.join(",");
+    if (trayBuiltKey !== keyStr) {
+      trayBuiltKey = keyStr;
+      var catName = activeCategory === "sea" ? "Biển" : (activeCategory === "air" ? "Không" : "Bộ");
+      var html = [
+        '<button type="button" class="tray-unit-btn tray-cmd-btn" data-cmd-domain="' + activeCategory + '">' +
+          '<span class="unit-svg-icon" style="font-size:20px;">🎯</span>' +
+          '<span class="unit-full-name" style="color:#fde047;">Chỉ huy ' + catName + '</span>' +
+        '</button>'
+      ];
+      for (var i = 0; i < list.length; i++) {
+        var uid = list[i];
+        var svg = UNIT_SVG[uid] || "";
+        var fullName = getUnitFullName(uid);
+        html.push(
+          '<button type="button" class="tray-unit-btn" data-uid="' + uid + '">' +
+            '<span class="unit-qty-badge" data-qty-for="' + uid + '">0</span>' +
+            '<span class="unit-svg-icon">' + svg + '</span>' +
+            '<span class="unit-full-name">' + fullName + '</span>' +
+          '</button>'
+        );
+      }
+      els.reinforceTray.innerHTML = html.join("");
+    }
 
     var curCp = window.BattleUnits ? window.BattleUnits.getAliveCommandPoints("player") : 0;
     var maxCp = getEffectivePlayerCpLimit();
     var cd = Math.ceil(playerReinforceCooldown);
-    var totalKho = getTotalWarehouseCount();
 
-    if (els.btnReinforceToggle) {
-      els.btnReinforceToggle.classList.toggle("hidden", phase !== "fighting");
-      els.btnReinforceToggle.classList.toggle("placing", Boolean(placingUnitType) || reinforceTrayOpen);
-      var toggleText = placingUnitType
-        ? ("Đặt " + getUnitShortName(placingUnitType) + " (Hủy)")
-        : (cd > 0 ? ("+Tiếp viện (" + cd + "s)") : ("+Tiếp viện [" + totalKho + "]"));
-      if (els.btnReinforceToggle.textContent !== toggleText) {
-        els.btnReinforceToggle.textContent = toggleText;
-      }
-    }
-
-    if (!show) return;
-
-    var allowed = getAllowedUnits();
-    var availableList = [];
-    for (var i = 0; i < allowed.length; i++) {
-      var uid = allowed[i];
-      if (window.GameState.getAvailableArmyCount(uid) > 0) {
-        availableList.push(uid);
-      }
-    }
-
-    buildReinforceTrayDomIfNeeded(availableList);
-
-    var btns = els.reinforceTray.querySelectorAll(".tray-unit-btn");
+    var btns = els.reinforceTray.querySelectorAll(".tray-unit-btn[data-uid]");
     for (var b = 0; b < btns.length; b++) {
       var btn = btns[b];
       var bUid = btn.getAttribute("data-uid");
-      var avail = window.GameState.getAvailableArmyCount(bUid);
+      var avail = (isTestModeBattle && window.BattleTestMode) ? window.BattleTestMode.getTestUnitCount(bUid) : window.GameState.getAvailableArmyCount(bUid);
       var cpCost = window.GameState.getUnitCommandPoints(bUid);
-      var canUse = cd <= 0 && (curCp + cpCost <= maxCp);
+      var canUse = avail > 0 && cd <= 0 && (curCp + cpCost <= maxCp);
       var isPlacing = placingUnitType === bUid;
-      var nextCls = "ctrl-btn reinforce-btn tray-unit-btn" + (isPlacing ? " placing" : "") + (!canUse ? " disabled-btn" : "");
-      var prefix = isNavalUnit(bUid) ? "⚓" : ((bUid === "uav" || bUid === "helicopter" || bUid === "fighter") ? "✈" : "+");
-      var nextText = prefix + getUnitShortName(bUid) + " [" + avail + "]";
 
-      if (btn.className !== nextCls) btn.className = nextCls;
-      if (btn.textContent !== nextText) btn.textContent = nextText;
+      btn.classList.toggle("placing", isPlacing);
+      btn.classList.toggle("disabled-btn", !canUse);
+      var qtyEl = btn.querySelector(".unit-qty-badge");
+      if (qtyEl && qtyEl.textContent !== String(avail)) {
+        qtyEl.textContent = String(avail);
+      }
     }
   }
 
@@ -572,24 +507,18 @@ window.GameBattle = (function () {
     var unitType = placingUnitType;
     var unitName = getUnitFullName(unitType);
 
-    if (!groundPoint) {
-      if (window.GameUI) {
-        window.GameUI.showToast("Không xác định được điểm chạm — hãy chạm vào " + getZoneLabelForUnit(unitType) + "!");
+    if (!groundPoint || !window.BattleMap.isInsideDeployZone(groundPoint.x, groundPoint.z, unitType)) {
+      if (groundPoint && window.BattleFX) {
+        window.BattleFX.spawnOrderMarker({ x: groundPoint.x, z: groundPoint.z }, true);
       }
-      return true;
-    }
-
-    if (!window.BattleMap.isInsideDeployZone(groundPoint.x, groundPoint.z, unitType)) {
       if (window.GameUI) {
-        window.GameUI.showToast("Ngoài vùng hợp lệ! Hãy chạm vào " + getZoneLabelForUnit(unitType) + " (đang sáng lên) để đặt " + unitName + ".");
+        window.GameUI.showToast("❌ Ngoài " + getZoneLabelForUnit(unitType) + " — hãy chạm vào vùng sáng màu");
       }
       return true;
     }
 
     if (playerReinforceCooldown > 0.05) {
-      if (window.GameUI) {
-        window.GameUI.showToast("Đang hồi tiếp viện, chờ thêm " + Math.ceil(playerReinforceCooldown) + " giây.");
-      }
+      if (window.GameUI) window.GameUI.showToast("Chờ " + Math.ceil(playerReinforceCooldown) + "s");
       return true;
     }
 
@@ -597,15 +526,14 @@ window.GameBattle = (function () {
     var maxCp = getEffectivePlayerCpLimit();
     var unitCp = window.GameState.getUnitCommandPoints(unitType);
     if (curCp + unitCp > maxCp) {
-      if (window.GameUI) {
-        window.GameUI.showToast("Không đủ Điểm chỉ huy (" + curCp + "/" + maxCp + " ĐCH — " + unitName + " cần " + unitCp + " ĐCH)!");
-      }
+      if (window.GameUI) window.GameUI.showToast("Không đủ ĐCH (" + curCp + "/" + maxCp + ")");
       setPlacingMode(null);
       return true;
     }
 
-    if (!window.GameState.consumeSingleUnitForBattle(unitType)) {
-      if (window.GameUI) window.GameUI.showToast("Kho Quân khu đã hết " + unitName + "!");
+    var consumed = (isTestModeBattle && window.BattleTestMode) ? window.BattleTestMode.consumeTestUnit(unitType) : window.GameState.consumeSingleUnitForBattle(unitType);
+    if (!consumed) {
+      if (window.GameUI) window.GameUI.showToast("Kho đã hết " + unitName);
       setPlacingMode(null);
       return true;
     }
@@ -634,9 +562,6 @@ window.GameBattle = (function () {
       if (window.BattleFX) {
         window.BattleFX.spawnOrderMarker({ x: clamped.x, z: clamped.z }, false);
       }
-      if (window.GameUI) {
-        window.GameUI.showToast("Đã thả tiếp viện " + unitName + "!");
-      }
     }
 
     setPlacingMode(null);
@@ -654,7 +579,7 @@ window.GameBattle = (function () {
     var midTypes = ["commando", "infantry", "engineer"];
     var backTypes = ["aa_gun", "howitzer", "spg", "mlrs"];
     var airTypes = ["fighter", "helicopter", "uav"];
-    var navalTypes = ["destroyer", "warship", "submarine", "patrol_boat", "landing_craft"];
+    var navalTypes = ["aircraft_carrier", "destroyer", "warship", "submarine", "patrol_boat", "landing_craft"];
 
     function collectList(types) {
       var list = [];
@@ -701,7 +626,7 @@ window.GameBattle = (function () {
     var midEnemy = ["apc", "tank", "heavy_tank"];
     var backEnemy = ["aa_gun", "howitzer", "spg", "mlrs"];
     var airEnemy = ["uav", "helicopter", "fighter"];
-    var navalEnemy = ["patrol_boat", "warship", "submarine", "destroyer", "landing_craft"];
+    var navalEnemy = ["aircraft_carrier", "patrol_boat", "warship", "submarine", "destroyer", "landing_craft"];
 
     function spawnEnemyLine(typeList, baseX, colStepX, spacingZ, pad, ignoreObstacles) {
       var unitsToSpawn = [];
@@ -759,7 +684,11 @@ window.GameBattle = (function () {
 
   function spawnEnemyForces(country, battleParams) {
     var layout = window.BattleMap.getLayoutPositions();
-    var force = (battleParams && battleParams.enemyForce) || country.enemyForce || { infantry: 4, tank: 1, bunker: 2, at_gun: 1, mine: 4, base: 1 };
+    var baseForce = (battleParams && battleParams.enemyForce) || country.enemyForce || { infantry: 4, tank: 1, bunker: 2, at_gun: 1, mine: 4, base: 1 };
+    var force = Object.assign({}, baseForce);
+    if (country && country.tier === "superpower" && activeTerrain !== "land" && !force.aircraft_carrier) {
+      force.aircraft_carrier = 1;
+    }
 
     window.BattleUnits.spawn({
       type: "capital",
@@ -853,7 +782,7 @@ window.GameBattle = (function () {
     }
 
     var waveCount = Math.min(totalLeft, randInt(minW, maxW));
-    var spawnedNames = [];
+    var spawnedCount = 0;
 
     for (var i = 0; i < waveCount; i++) {
       var availableTypes = [];
@@ -892,27 +821,22 @@ window.GameBattle = (function () {
         isReinforcement: true
       });
       if (unit) {
-        spawnedNames.push(getUnitShortName(unitType));
+        spawnedCount++;
         if (window.BattleFX) {
           window.BattleFX.spawnOrderMarker({ x: safePos.x, z: safePos.z }, true);
         }
       }
     }
 
-    if (spawnedNames.length > 0 && window.GameUI) {
-      var prefix = battleMode === "defense"
-        ? "🚨 Viện binh phản công địch tràn tới: "
-        : (lowHp ? "⚠️ Thủ đô địch báo động! Địch tung tiếp viện: " : "⚠️ Địch tung quân tiếp viện: ");
-      window.GameUI.showToast(prefix + spawnedNames.join(", ") + "!");
+    if (spawnedCount > 0 && window.GameUI) {
+      window.GameUI.showToast("⚠️ Địch tung +" + spawnedCount + " tiếp viện");
     }
   }
 
-  // ===================== 1. BẮT ĐẦU TRẬN TẤN CÔNG (QUỐC GIA) =====================
-  function start(countryCfg, armySelection) {
+  function start(countryCfg, armySelection, opts) {
+    isTestModeBattle = Boolean(opts && opts.isTestMode);
     bindDomOnce();
-    if (window.UpgradeFX && window.UpgradeFX.clearAll) {
-      window.UpgradeFX.clearAll();
-    }
+    if (window.UpgradeFX && window.UpgradeFX.clearAll) window.UpgradeFX.clearAll();
 
     battleMode = "attack";
     activeDefenseAlert = null;
@@ -939,9 +863,9 @@ window.GameBattle = (function () {
     retreatConfirmAt = 0;
     phase = "prep";
 
+    activeCategory = null;
     placingUnitType = null;
-    reinforceTrayOpen = false;
-    trayBuiltForKeys = "";
+    trayBuiltKey = "";
     playerReinforceCooldown = 0;
     noUnitWarningShown = false;
 
@@ -966,16 +890,15 @@ window.GameBattle = (function () {
     }
 
     window.Engine3D.clearWorldGroup();
-    window.Engine3D.configureView({
-      topDown: false,
-      background: activeTerrain === "land" ? 0x4e5c39 : 0x164a6c,
-      groundHalf: 130,
-      maxPanRadius: 62,
-      baseSpanX: 138,
-      baseSpanY: 84,
-      zoom: 0.72,
-      maxZoom: 2.2,
-      target: { x: -4, z: 0 }
+    var isC4x = (activeTerrain === "coastal" && Boolean(window.BattleCoastalTerrain)) || (activeTerrain === "archipelago" && Boolean(window.BattleArchipelagoMap)) || (activeTerrain === "combined" && Boolean(window.BattleCombinedMap)) || (activeTerrain === "land" && Boolean(window.BattleInlandMap));
+    window.Engine3D.configureView(isC4x ? {
+      topDown: false, background: 0x1a5c85, groundHalf: 460, maxPanRadius: 195,
+      baseSpanX: 480, baseSpanY: 296, minZoom: 0.30, zoom: 0.46, maxZoom: 2.4,
+      shadowRange: 210, fogColor: 0xb8d4e6, fogDensity: 0.00055, target: { x: 10, z: 10 }
+    } : {
+      topDown: false, background: activeTerrain === "land" ? 0x4e5c39 : 0x164a6c,
+      groundHalf: 130, maxPanRadius: 62, baseSpanX: 138, baseSpanY: 84,
+      zoom: 0.72, maxZoom: 2.2, shadowRange: 76, clearFog: true, target: { x: -4, z: 0 }
     });
 
     var world = window.Engine3D.getWorldGroup();
@@ -983,7 +906,11 @@ window.GameBattle = (function () {
       mode: "attack",
       layeredDefense: Boolean(countryCfg && countryCfg.layeredDefense)
     });
-    window.BattleMap.setDeployZoneMode("prep");
+    window.BattleMap.setDeployZoneMode("hidden");
+    if (window.BattleMinimap && window.BattleMap.isLarge4x && window.BattleMap.isLarge4x()) {
+      var tMod = window.BattleMap.getActiveTerrainMod ? window.BattleMap.getActiveTerrainMod() : window.BattleCoastalTerrain;
+      window.BattleMinimap.show(tMod, 240, 148);
+    }
     window.BattleFX.init(world);
     window.BattleUnits.init(world);
     window.BattleUnits.setBattleContext({
@@ -996,26 +923,20 @@ window.GameBattle = (function () {
 
     window.BattleUnits.setOnUnitDestroyed(function (u) {
       if (u && u.type === "enemy_base" && window.GameUI) {
-        var left = window.BattleUnits.getAliveEnemyBases().length;
-        var msg = left > 0
-          ? "💥 Đã phá hủy " + u.label + "! Cắt đứt 1 hướng tiếp viện của địch."
-          : "💥 Đã phá hủy toàn bộ Căn cứ địch! Địch chỉ còn gọi quân từ Thủ đô.";
-        window.GameUI.showToast(msg);
+        window.GameUI.showToast("💥 Đã phá " + u.label);
       }
     });
 
     spawnPlayerFormation(deployedCounts);
     spawnEnemyForces(countryCfg, activeBattleParams);
-
-    window.BattleUnits.selectByFilter("all");
-    updateSelectionButtons("all");
+    if (window.BattleCommanders) window.BattleCommanders.show(activeTerrain !== "land");
 
     if (els.hud) els.hud.classList.remove("hidden");
     if (els.btnStart) els.btnStart.classList.remove("hidden");
-    if (els.btnSelectNavy) els.btnSelectNavy.classList.toggle("hidden", activeTerrain === "land");
     if (els.resultOverlay) els.resultOverlay.classList.add("hidden");
 
-    renderReinforceTray();
+    updatePauseBtnUI();
+    renderCategoryControls();
     updateIcbmButtonUI();
     updateBattleHud();
 
@@ -1023,25 +944,18 @@ window.GameBattle = (function () {
     if (window.GameUI) {
       window.GameUI.hidePanel();
       window.GameUI.updateModeUI();
-      var startHint = (countryCfg && countryCfg.layeredDefense)
-        ? "⚠️ Siêu cường " + countryCfg.name + " phòng thủ 3 lớp & có radar đánh chặn ICBM! Xếp quân rồi bấm Bắt đầu."
-        : (activeTerrain === "land"
-          ? "Chiến trường nội lục: xếp quân ở Vùng Bộ & Vùng Không rồi bấm Bắt đầu!"
-          : "Chiến trường Bộ-Biển-Không: xếp quân đúng Vùng Bộ / Biển / Không rồi bấm Bắt đầu!");
-      window.GameUI.showToast(startHint);
+      window.GameUI.showToast("Xếp quân rồi bấm Bắt đầu — quân sẽ tự chiến đấu");
     }
   }
 
-  // ===================== 2. BẮT ĐẦU TRẬN PHÒNG THỦ (ĐỊCH PHẢN CÔNG - GĐ5C) =====================
   function startDefense(alertInfo, defPack) {
     bindDomOnce();
-    if (window.UpgradeFX && window.UpgradeFX.clearAll) {
-      window.UpgradeFX.clearAll();
-    }
+    if (window.UpgradeFX && window.UpgradeFX.clearAll) window.UpgradeFX.clearAll();
 
     battleMode = "defense";
     activeDefenseAlert = alertInfo;
     activeDefensePack = defPack || { army: {}, fromGarrison: false, hasLocalMilitia: true };
+    isTestModeBattle = Boolean(activeDefensePack.isTestMode);
     activeCountry = (alertInfo && alertInfo.countryCfg) || null;
     activeTerrain = (alertInfo && alertInfo.terrain) || "land";
     activeBattleParams = null;
@@ -1062,9 +976,9 @@ window.GameBattle = (function () {
     retreatConfirmAt = 0;
     phase = "prep";
 
+    activeCategory = null;
     placingUnitType = null;
-    reinforceTrayOpen = false;
-    trayBuiltForKeys = "";
+    trayBuiltKey = "";
     playerReinforceCooldown = 0;
     noUnitWarningShown = false;
 
@@ -1089,16 +1003,15 @@ window.GameBattle = (function () {
     }
 
     window.Engine3D.clearWorldGroup();
-    window.Engine3D.configureView({
-      topDown: false,
-      background: activeTerrain === "land" ? 0x4e5c39 : 0x164a6c,
-      groundHalf: 130,
-      maxPanRadius: 62,
-      baseSpanX: 138,
-      baseSpanY: 84,
-      zoom: 0.72,
-      maxZoom: 2.2,
-      target: { x: -8, z: 0 }
+    var isC4xDef = (activeTerrain === "coastal" && Boolean(window.BattleCoastalTerrain)) || (activeTerrain === "archipelago" && Boolean(window.BattleArchipelagoMap)) || (activeTerrain === "combined" && Boolean(window.BattleCombinedMap)) || (activeTerrain === "land" && Boolean(window.BattleInlandMap));
+    window.Engine3D.configureView(isC4xDef ? {
+      topDown: false, background: 0x1a5c85, groundHalf: 460, maxPanRadius: 195,
+      baseSpanX: 480, baseSpanY: 296, minZoom: 0.30, zoom: 0.46, maxZoom: 2.4,
+      shadowRange: 210, fogColor: 0xb8d4e6, fogDensity: 0.00055, target: { x: 80, z: -40 }
+    } : {
+      topDown: false, background: activeTerrain === "land" ? 0x4e5c39 : 0x164a6c,
+      groundHalf: 130, maxPanRadius: 62, baseSpanX: 138, baseSpanY: 84,
+      zoom: 0.72, maxZoom: 2.2, shadowRange: 76, clearFog: true, target: { x: -8, z: 0 }
     });
 
     var world = window.Engine3D.getWorldGroup();
@@ -1106,7 +1019,11 @@ window.GameBattle = (function () {
       mode: "defense",
       defenseKind: alertInfo.kind
     });
-    window.BattleMap.setDeployZoneMode("prep");
+    window.BattleMap.setDeployZoneMode("hidden");
+    if (window.BattleMinimap && window.BattleMap.isLarge4x && window.BattleMap.isLarge4x()) {
+      var tMod = window.BattleMap.getActiveTerrainMod ? window.BattleMap.getActiveTerrainMod() : window.BattleCoastalTerrain;
+      window.BattleMinimap.show(tMod, 240, 148);
+    }
     window.BattleFX.init(world);
     window.BattleUnits.init(world);
     window.BattleUnits.setBattleContext({
@@ -1163,16 +1080,14 @@ window.GameBattle = (function () {
     }
 
     spawnEnemyLinesFromForce(alertInfo.enemyForce || { infantry: 4, tank: 2 }, layout);
-
-    window.BattleUnits.selectByFilter("all");
-    updateSelectionButtons("all");
+    if (window.BattleCommanders) window.BattleCommanders.show(activeTerrain !== "land");
 
     if (els.hud) els.hud.classList.remove("hidden");
     if (els.btnStart) els.btnStart.classList.remove("hidden");
-    if (els.btnSelectNavy) els.btnSelectNavy.classList.toggle("hidden", activeTerrain === "land");
     if (els.resultOverlay) els.resultOverlay.classList.add("hidden");
 
-    renderReinforceTray();
+    updatePauseBtnUI();
+    renderCategoryControls();
     updateIcbmButtonUI();
     updateBattleHud();
 
@@ -1180,7 +1095,7 @@ window.GameBattle = (function () {
     if (window.GameUI) {
       window.GameUI.hidePanel();
       window.GameUI.updateModeUI();
-      window.GameUI.showToast("🚨 Phòng thủ " + alertInfo.targetName + "! Chỉnh vị trí quân đồn trú rồi bấm Bắt đầu (điều khiển trực tiếp & gọi +Tiếp viện).");
+      window.GameUI.showToast("🚨 Phòng thủ " + alertInfo.targetName + " — bấm Bắt đầu");
     }
   }
 
@@ -1194,18 +1109,12 @@ window.GameBattle = (function () {
       window.BattleICBM.setPlacingVehicle(false);
     }
     if (window.BattleMap && window.BattleMap.setDeployZoneMode) {
-      window.BattleMap.setDeployZoneMode("reinforce");
+      window.BattleMap.setDeployZoneMode("hidden");
     }
     if (els.btnStart) els.btnStart.classList.add("hidden");
-    renderReinforceTray();
+    renderCategoryControls();
     updateIcbmButtonUI();
     updateBattleHud();
-    if (window.GameUI) {
-      var msg = battleMode === "defense"
-        ? "🛡️ Giữ vững Sở chỉ huy và tiêu diệt toàn bộ quân địch phản công!"
-        : "⚔️ Xuất kích! Phá hủy Thủ đô địch để giành chiến thắng.";
-      window.GameUI.showToast(msg);
-    }
   }
 
   function findTappedUnit(hits) {
@@ -1222,16 +1131,25 @@ window.GameBattle = (function () {
   function onBattleTap(hits, groundPoint) {
     if (phase !== "prep" && phase !== "fighting") return;
 
+    // Chạm ra ngoài khay chọn quân -> đóng khay
+    if (window.BattleCommanders && window.BattleCommanders.isMenuOpen && window.BattleCommanders.isMenuOpen()) {
+      window.BattleCommanders.closeMenu();
+      return;
+    }
+    if (activeCategory) {
+      activeCategory = null;
+      renderCategoryControls();
+      return;
+    }
+
     if (window.BattleICBM && window.BattleICBM.isPlacingVehicle && window.BattleICBM.isPlacingVehicle()) {
       if (groundPoint && window.BattleICBM.placeVehicleAt(groundPoint.x, groundPoint.z)) {
         if (phase === "fighting") {
           if (window.BattleMap && window.BattleMap.setDeployZoneMode) {
-            window.BattleMap.setDeployZoneMode("reinforce");
+            window.BattleMap.setDeployZoneMode("hidden");
           }
           var chk = window.BattleICBM.checkCanLaunch();
-          if (chk && chk.ok) {
-            window.BattleICBM.setTargeting(true);
-          }
+          if (chk && chk.ok) window.BattleICBM.setTargeting(true);
         }
         updateIcbmButtonUI();
         updateBattleHud();
@@ -1258,10 +1176,9 @@ window.GameBattle = (function () {
     if (tappedUnit && tappedUnit.team === "player" && !tappedUnit.isBuilding) {
       window.BattleUnits.clearSelection();
       window.BattleUnits.setSelected(tappedUnit, true);
-      updateSelectionButtons("");
       playOrderAudioForUnits([tappedUnit]);
       if (window.GameUI) {
-        window.GameUI.showToast("Đã chọn " + tappedUnit.label + " (Máu: " + Math.ceil(tappedUnit.hp) + "/" + tappedUnit.maxHp + ")");
+        window.GameUI.showToast("Đã chọn " + tappedUnit.label);
       }
       return;
     }
@@ -1274,158 +1191,79 @@ window.GameBattle = (function () {
       var firstType = selPrep[0].type;
       if (!window.BattleMap.isInsideDeployZone(groundPoint.x, groundPoint.z, firstType)) {
         if (window.GameUI) {
-          window.GameUI.showToast("Hãy đặt " + selPrep[0].label + " trong đúng " + getZoneLabelForUnit(firstType) + "!");
+          window.GameUI.showToast("Đặt trong " + getZoneLabelForUnit(firstType));
         }
         return;
       }
 
-      if (selPrep.length === 1) {
-        window.BattleUnits.repositionUnit(selPrep[0], groundPoint.x, groundPoint.z);
-      } else {
-        var cols = Math.ceil(Math.sqrt(selPrep.length));
-        for (var i = 0; i < selPrep.length; i++) {
-          var r = Math.floor(i / cols);
-          var c = i % cols;
-          var ox = (c - (cols - 1) * 0.5) * 3.8;
-          var oz = (r - (Math.ceil(selPrep.length / cols) - 1) * 0.5) * 3.8;
-          window.BattleUnits.repositionUnit(selPrep[i], groundPoint.x + ox, groundPoint.z + oz);
-        }
-      }
+      window.BattleUnits.repositionUnit(selPrep[0], groundPoint.x, groundPoint.z);
       playOrderAudioForUnits(selPrep);
       window.BattleFX.spawnOrderMarker(groundPoint, false);
       return;
     }
 
+    // Trong trận: nếu người chơi đang chọn 1 đơn vị và chạm địch hoặc đất -> ra lệnh tạm thời, xong tự đánh tiếp
+    var selected = window.BattleUnits.getSelectedPlayerUnits();
+    if (selected.length === 0) return;
+
     if (tappedUnit && tappedUnit.team === "enemy") {
-      var selected = window.BattleUnits.getSelectedPlayerUnits();
-      if (selected.length === 0) {
-        window.BattleUnits.selectByFilter("all");
-        updateSelectionButtons("all");
-        selected = window.BattleUnits.getSelectedPlayerUnits();
-      }
-      if (selected.length > 0) {
-        var accepted = window.BattleUnits.commandAttack(selected, tappedUnit);
-        if (accepted > 0) {
-          playOrderAudioForUnits(selected);
-          window.BattleFX.spawnOrderMarker({ x: tappedUnit.x, z: tappedUnit.z }, true);
-        } else if (tappedUnit.isAir && window.GameUI) {
-          window.GameUI.showToast("Đơn vị đang chọn không bắn được máy bay — hãy chọn Phòng không / Không quân / Chiến hạm!");
-        }
+      var accepted = window.BattleUnits.commandAttack(selected, tappedUnit);
+      if (accepted > 0) {
+        playOrderAudioForUnits(selected);
+        window.BattleFX.spawnOrderMarker({ x: tappedUnit.x, z: tappedUnit.z }, true);
       }
       return;
     }
 
     if (groundPoint) {
-      var selMove = window.BattleUnits.getSelectedPlayerUnits();
-      if (selMove.length === 0) {
-        window.BattleUnits.selectByFilter("all");
-        updateSelectionButtons("all");
-        selMove = window.BattleUnits.getSelectedPlayerUnits();
-      }
-      if (selMove.length > 0) {
-        window.BattleUnits.commandMove(selMove, groundPoint.x, groundPoint.z);
-        playOrderAudioForUnits(selMove);
-        window.BattleFX.spawnOrderMarker(groundPoint, false);
-      }
+      window.BattleUnits.commandMove(selected, groundPoint.x, groundPoint.z);
+      playOrderAudioForUnits(selected);
+      window.BattleFX.spawnOrderMarker(groundPoint, false);
     }
   }
 
   function updateBattleHud() {
     if (phase === "idle") return;
-    var pAlive = window.BattleUnits.getAliveMobileByTeam("player").length;
-    var eAlive = window.BattleUnits.getAliveByTeam("enemy").length;
-
-    if (els.phaseBadge) {
-      if (phase === "prep") {
-        els.phaseBadge.textContent = battleMode === "defense" ? "XẾP PHÒNG THỦ" : "CHUẨN BỊ";
-        els.phaseBadge.classList.add("prep");
-      } else {
-        els.phaseBadge.textContent = battleMode === "defense" ? "PHÒNG THỦ" : "GIAO CHIẾN";
-        els.phaseBadge.classList.remove("prep");
-      }
-    }
-
-    if (els.airBadge && window.BattleUnits && window.BattleUnits.getAirSuperiorityStatus) {
-      var airInfo = window.BattleUnits.getAirSuperiorityStatus();
-      var airText = "Bầu trời: Trống";
-      var airCls = "air-badge none";
-      if (airInfo.owner === "player") {
-        airText = "Bầu trời: TA (+20% đất/biển)";
-        airCls = "air-badge player";
-      } else if (airInfo.owner === "enemy") {
-        airText = "Bầu trời: ĐỊCH (+20% đất/biển)";
-        airCls = "air-badge enemy";
-      } else if (airInfo.owner === "contested") {
-        airText = "Bầu trời: Tranh chấp";
-        airCls = "air-badge contested";
-      }
-      if (els.airBadge.textContent !== airText) els.airBadge.textContent = airText;
-      if (els.airBadge.className !== airCls) els.airBadge.className = airCls;
-    }
-
-    if (els.statusText) {
-      var statusStr = "Ta: " + pAlive + " đơn vị • Địch: " + eAlive;
-      if (els.statusText.textContent !== statusStr) els.statusText.textContent = statusStr;
-    }
 
     if (els.cpBadge) {
       var curCp = window.BattleUnits.getAliveCommandPoints("player");
       var maxCp = getEffectivePlayerCpLimit();
-      var cpStr = "ĐCH: " + curCp + "/" + maxCp;
+      var cpStr = isTestModeBattle ? ("⚡ " + curCp + " / ∞") : ("⚡ " + curCp + "/" + maxCp);
       if (els.cpBadge.textContent !== cpStr) els.cpBadge.textContent = cpStr;
     }
 
-    var resLeft = getTotalEnemyReserveCount();
     if (els.enemyReserveText) {
-      var resStr;
-      if (battleMode === "defense") {
-        resStr = "Viện binh địch còn: " + resLeft + " đơn vị";
-      } else {
-        var baseStatus = window.BattleUnits.getEnemyBaseStatus();
-        resStr = "Dự bị địch: " + resLeft + " đơn vị (CC: " + baseStatus.alive + "/" + baseStatus.total + ")";
-      }
+      var resLeft = getTotalEnemyReserveCount();
+      var resStr = "🔴 Dự bị: " + resLeft;
       if (els.enemyReserveText.textContent !== resStr) els.enemyReserveText.textContent = resStr;
     }
 
-    if (battleMode === "defense") {
-      var hq = window.BattleUnits.getPlayerHQ();
-      var hqHp = hq ? Math.max(0, Math.ceil(hq.hp)) : 0;
-      var hqMax = hq ? Math.max(1, hq.maxHp) : 1800;
-      var hqRatio = Math.max(0, Math.min(100, (hqHp / hqMax) * 100));
-      if (els.capHpFill) {
-        els.capHpFill.style.width = hqRatio.toFixed(1) + "%";
-        els.capHpFill.style.background = "linear-gradient(90deg, #16a34a, #4ade80)";
-      }
-      if (els.capHpText) {
-        var hqStr = "Sở chỉ huy ta: " + hqHp + " / " + hqMax;
+    if (els.capHpText) {
+      if (battleMode === "defense") {
+        var hq = window.BattleUnits.getPlayerHQ();
+        var hqPct = hq && hq.maxHp > 0 ? Math.max(0, Math.round((hq.hp / hq.maxHp) * 100)) : 0;
+        var hqStr = "🛡️ Sở chỉ huy: " + hqPct + "%";
         if (els.capHpText.textContent !== hqStr) els.capHpText.textContent = hqStr;
         els.capHpText.style.color = "#86efac";
-      }
-    } else {
-      var cap = window.BattleUnits.getCapital();
-      var capHp = cap ? Math.max(0, Math.ceil(cap.hp)) : 0;
-      var capMax = cap ? Math.max(1, cap.maxHp) : 1100;
-      var ratio = Math.max(0, Math.min(100, (capHp / capMax) * 100));
-      if (els.capHpFill) {
-        els.capHpFill.style.width = ratio.toFixed(1) + "%";
-        els.capHpFill.style.background = "linear-gradient(90deg, #ef4444, #f97316)";
-      }
-      if (els.capHpText) {
-        var capStr = "Thủ đô địch: " + capHp + " / " + capMax;
+      } else {
+        var cap = window.BattleUnits.getCapital();
+        var capPct = cap && cap.maxHp > 0 ? Math.max(0, Math.round((cap.hp / cap.maxHp) * 100)) : 0;
+        var capStr = "🏛️ Thủ đô: " + capPct + "%";
         if (els.capHpText.textContent !== capStr) els.capHpText.textContent = capStr;
-        els.capHpText.style.color = "#fecaca";
+        els.capHpText.style.color = "#fca5a5";
       }
     }
 
-    renderReinforceTray();
+    updatePauseBtnUI();
+    renderCategoryControls();
     updateIcbmButtonUI();
   }
 
   function finishBattle(outcome) {
     if (phase === "ended" || phase === "idle") return;
     phase = "ended";
+    activeCategory = null;
     placingUnitType = null;
-    reinforceTrayOpen = false;
     if (els.reinforceTray) els.reinforceTray.classList.add("hidden");
     if (window.BattleICBM) {
       if (window.BattleICBM.setTargeting) window.BattleICBM.setTargeting(false);
@@ -1463,7 +1301,12 @@ window.GameBattle = (function () {
     var rewardHtml = "";
     var targetLabel = "";
 
-    if (battleMode === "defense" && activeDefenseAlert) {
+    if (isTestModeBattle) {
+      title = outcome === "victory" ? "CHIẾN THẮNG (THỬ NGHIỆM)" : (outcome === "retreat" ? "ĐÃ THOÁT CHẾ ĐỘ THỬ" : "THẤT BẠI (THỬ NGHIỆM)");
+      titleColor = outcome === "victory" ? "#4ade80" : "#fde047";
+      rewardHtml = "<p style='color:#93c5fd;margin:8px 0;'>Chế độ Thử chiến đấu không trừ quân, không thưởng và không thay đổi file lưu.</p>";
+      targetLabel = activeCountry ? activeCountry.name : "Ven Biển 4x";
+    } else if (battleMode === "defense" && activeDefenseAlert) {
       targetLabel = activeDefenseAlert.targetName;
       var defRes = (window.CounterAttackSystem && window.CounterAttackSystem.resolveDefenseOutcome)
         ? window.CounterAttackSystem.resolveDefenseOutcome(activeDefenseAlert, outcome, survivors, activeDefensePack)
@@ -1486,7 +1329,7 @@ window.GameBattle = (function () {
       } else {
         title = outcome === "retreat" ? "ĐÃ RÚT KHỎI LÃNH THỔ" : "MẤT LÃNH THỔ";
         titleColor = "#f87171";
-        rewardHtml = "<p style='color:#fca5a5;margin:8px 0;'>Địch đã giành lại <b>" + targetLabel + "</b>. Khi tái chiếm sẽ gặp phòng thủ mạnh hơn theo luật GĐ2.</p>";
+        rewardHtml = "<p style='color:#fca5a5;margin:8px 0;'>Địch đã giành lại <b>" + targetLabel + "</b>.</p>";
       }
     } else {
       targetLabel = activeCountry ? activeCountry.name : "";
@@ -1519,7 +1362,7 @@ window.GameBattle = (function () {
       } else {
         title = "ĐÃ RÚT LUI";
         titleColor = "#fde047";
-        rewardHtml = "<p style='color:#fde68a;margin:8px 0;'>Toàn bộ quân còn sống đã rút về Quân khu an toàn (không nhận thưởng).</p>";
+        rewardHtml = "<p style='color:#fde68a;margin:8px 0;'>Toàn bộ quân còn sống đã rút về Quân khu an toàn.</p>";
       }
     }
 
@@ -1539,9 +1382,7 @@ window.GameBattle = (function () {
       els.resultTitle.textContent = title;
       els.resultTitle.style.color = titleColor;
     }
-    if (els.resultBody) {
-      els.resultBody.innerHTML = summaryHtml;
-    }
+    if (els.resultBody) els.resultBody.innerHTML = summaryHtml;
     if (els.hud) els.hud.classList.add("hidden");
     if (els.resultOverlay) els.resultOverlay.classList.remove("hidden");
 
@@ -1556,7 +1397,10 @@ window.GameBattle = (function () {
     var dt = data.paused ? 0 : dtRealSec * (data.speed || 1);
     elapsedSec += dt;
 
-    window.BattleMap.update(elapsedSec);
+    window.BattleMap.update(elapsedSec, dt);
+    if (window.BattleMinimap) window.BattleMinimap.update();
+    if (window.BattleCommanders) window.BattleCommanders.update(dt);
+    if (isTestModeBattle && window.BattleTestMode) window.BattleTestMode.updatePerf(dtRealSec);
     window.BattleFX.update(dt);
     if (window.BattleICBM && window.BattleICBM.update) {
       window.BattleICBM.update(dt);
@@ -1632,7 +1476,7 @@ window.GameBattle = (function () {
           }
           if (!noUnitWarningShown && window.GameUI) {
             noUnitWarningShown = true;
-            window.GameUI.showToast("Sân đã hết quân! Hãy bấm +Tiếp viện để thả thêm quân từ kho.");
+            window.GameUI.showToast("Hết quân trên sân! Chọn Bộ / Biển / Không để thả tiếp viện");
           }
         } else {
           noUnitWarningShown = false;
@@ -1641,7 +1485,7 @@ window.GameBattle = (function () {
     }
 
     hudTimer += dtRealSec;
-    if (hudTimer >= 0.12) {
+    if (hudTimer >= 0.15) {
       hudTimer = 0;
       updateBattleHud();
     }
@@ -1655,13 +1499,17 @@ window.GameBattle = (function () {
     activeBattleParams = null;
     activeDefenseAlert = null;
     activeDefensePack = null;
+    activeCategory = null;
     placingUnitType = null;
-    reinforceTrayOpen = false;
-    trayBuiltForKeys = "";
+    trayBuiltKey = "";
     enemyReserve = {};
     if (window.BattleFX) window.BattleFX.clear();
     if (window.BattleICBM) window.BattleICBM.clear();
     if (window.BattleUnits) window.BattleUnits.clear();
+    if (window.BattleMinimap) window.BattleMinimap.hide();
+    if (window.BattleCommanders) window.BattleCommanders.hide();
+    if (window.BattleTestMode) window.BattleTestMode.stop();
+    isTestModeBattle = false;
     if (els.hud) els.hud.classList.add("hidden");
     if (els.reinforceTray) els.reinforceTray.classList.add("hidden");
     if (els.resultOverlay) els.resultOverlay.classList.add("hidden");

@@ -1,8 +1,8 @@
-// Quản lý toàn bộ đơn vị & công trình trong trận đánh thời gian thực (GĐ1 - GĐ5):
-// - Đủ 10 Lục quân + 3 Không quân + 5 Hải quân + Mìn, Lô cốt, Chống tăng, Căn cứ, Thủ đô & Sở chỉ huy phòng thủ (player_hq)
-// - GĐ5A: AI chiến thuật khác nhau theo từng nước (blitz, artillery, commando_raid, fortress, air_assault, naval_air, superpower_layered)
-// - GĐ5B: Hàm applyDirectDamage() để nhận sát thương diện rộng từ tên lửa ICBM (trúng cả quân địch lẫn quân ta)
-// - GĐ5C: Chế độ Phòng thủ (battleMode === "defense") - địch chủ động tràn sang đánh Sở chỉ huy phe ta, quân ta tự thủ & điều khiển được
+// Quản lý toàn bộ đơn vị & công trình trong trận đánh thời gian thực (v1.0.1):
+// - Bỏ vòng tròn dưới chân và mọi thanh máu trên đơn vị, lô cốt, căn cứ
+// - Phân biệt ta và địch bằng màu sơn khác hẳn nhau và cờ nhỏ; giữ bóng dưới máy bay
+// - Dưới 50% máu bốc khói; AI tự chiến đấu thông minh cho cả ta và địch (cập nhật ~3 lần/giây)
+// - Vẫn hỗ trợ chạm ra lệnh trực tiếp khi muốn, xong lệnh quân tự đánh tiếp
 window.BattleUnits = (function () {
   var unitsGroup = null;
   var units = [];
@@ -11,7 +11,6 @@ window.BattleUnits = (function () {
   var onUnitDestroyed = null;
   var currentAirSuperiority = { owner: "none", bonus: 0, playerPower: 0, enemyPower: 0 };
 
-  // Ngữ cảnh chiến thuật của trận đánh hiện tại (GĐ5)
   var battleMode = "attack"; // "attack" | "defense"
   var enemyAiStyle = "balanced";
   var defenseKind = "territory";
@@ -22,27 +21,16 @@ window.BattleUnits = (function () {
     if (shared) return shared;
     var vnFlagMat = (window.GameTextures && window.GameTextures.getVietnamFlag)
       ? new THREE.MeshBasicMaterial({ map: window.GameTextures.getVietnamFlag(), side: THREE.DoubleSide })
-      : new THREE.MeshBasicMaterial({ color: 0xc81d25, side: THREE.DoubleSide });
-
-    var altLineGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 0.08, 0),
-      new THREE.Vector3(0, 1.0, 0)
-    ]);
+      : new THREE.MeshBasicMaterial({ color: 0xda251d, side: THREE.DoubleSide });
 
     shared = {
-      hpBgGeo: new THREE.PlaneGeometry(1, 1),
-      hpFillGeo: new THREE.PlaneGeometry(1, 1),
-      hpBgMat: new THREE.MeshBasicMaterial({ color: 0x111827, transparent: true, opacity: 0.85, depthTest: false }),
-      flagPoleGeo: new THREE.CylinderGeometry(0.03, 0.04, 1.35, 5),
-      flagClothGeo: new THREE.PlaneGeometry(0.75, 0.48),
-      poleMat: new THREE.MeshLambertMaterial({ color: 0xd8dce0 }),
+      flagPoleGeo: new THREE.CylinderGeometry(0.045, 0.055, 2.2, 5),
+      flagClothGeo: new THREE.PlaneGeometry(1.35, 0.85),
+      poleMat: new THREE.MeshLambertMaterial({ color: 0xf8fafc }),
       vnFlagMat: vnFlagMat,
-      enemyFlagMat: new THREE.MeshBasicMaterial({ color: 0x9e2a2b, side: THREE.DoubleSide }),
+      enemyFlagMat: new THREE.MeshBasicMaterial({ color: 0x7f1d1d, side: THREE.DoubleSide }),
       shadowGeo: new THREE.CircleGeometry(1, 18),
-      shadowMat: new THREE.MeshBasicMaterial({ color: 0x05080b, transparent: true, opacity: 0.36, depthWrite: false }),
-      altLineGeo: altLineGeo,
-      playerAltLineMat: new THREE.LineBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.32 }),
-      enemyAltLineMat: new THREE.LineBasicMaterial({ color: 0xf87171, transparent: true, opacity: 0.32 })
+      shadowMat: new THREE.MeshBasicMaterial({ color: 0x05080b, transparent: true, opacity: 0.36, depthWrite: false })
     };
     return shared;
   }
@@ -110,14 +98,6 @@ window.BattleUnits = (function () {
     });
   }
 
-  function getDefaultBarColor(type, team) {
-    if (team === "player") return type === "player_hq" ? 0x22c55e : 0x4ade80;
-    if (type === "capital") return 0xf43f5e;
-    if (type === "enemy_base") return 0xf97316;
-    if (type === "at_gun") return 0xfb923c;
-    return 0xef4444;
-  }
-
   function isSquadType(type) {
     return type === "infantry" || type === "commando" || type === "engineer";
   }
@@ -128,49 +108,307 @@ window.BattleUnits = (function () {
 
   function isNavalType(type) {
     return type === "landing_craft" || type === "patrol_boat" || type === "warship" ||
-           type === "submarine" || type === "destroyer";
+           type === "submarine" || type === "destroyer" || type === "aircraft_carrier";
   }
 
-  function createHealthBar(width, height, yOffset, type, team) {
-    var S = ensureShared();
-    var group = new THREE.Group();
-    group.position.set(0, yOffset, 0);
-
-    var bg = new THREE.Mesh(S.hpBgGeo, S.hpBgMat);
-    bg.scale.set(width + 0.16, height + 0.12, 1);
-    bg.renderOrder = 10;
-    group.add(bg);
-
-    var fillMat = new THREE.MeshBasicMaterial({
-      color: getDefaultBarColor(type, team),
-      depthTest: false
-    });
-    var fill = new THREE.Mesh(S.hpFillGeo, fillMat);
-    fill.scale.set(width, height, 1);
-    fill.position.z = 0.02;
-    fill.renderOrder = 11;
-    group.add(fill);
-
-    return {
-      group: group,
-      fill: fill,
-      fillMat: fillMat,
-      width: width,
-      height: height
-    };
+  function isArtilleryType(type) {
+    return type === "howitzer" || type === "spg" || type === "mlrs";
   }
 
-  function createUnitFlag(team, yBase, xOff, zOff) {
+  // Dựng mô hình 3D quân sự chi tiết với màu thực tế (ô liu, xám hải quân, xám không quân)
+  function createDetailedBattleModel(type) {
+    var g = new THREE.Group();
+    var oliveMat = new THREE.MeshStandardMaterial({ color: 0x4b5d3b, roughness: 0.85, metalness: 0.08 });
+    var oliveDark = new THREE.MeshStandardMaterial({ color: 0x354229, roughness: 0.9 });
+    var steelMat = new THREE.MeshStandardMaterial({ color: 0x2f353b, roughness: 0.7, metalness: 0.3 });
+    var rubberMat = new THREE.MeshStandardMaterial({ color: 0x1e2226, roughness: 0.95 });
+    var navalHull = new THREE.MeshStandardMaterial({ color: 0x5c6873, roughness: 0.72, metalness: 0.18 });
+    var navalDeck = new THREE.MeshStandardMaterial({ color: 0x424a52, roughness: 0.85 });
+    var airGrey = new THREE.MeshStandardMaterial({ color: 0x7c8791, roughness: 0.65, metalness: 0.25 });
+    var airDark = new THREE.MeshStandardMaterial({ color: 0x3d464f, roughness: 0.7 });
+    var canopyMat = new THREE.MeshStandardMaterial({ color: 0x263848, roughness: 0.25, metalness: 0.5 });
+    var skinMat = new THREE.MeshLambertMaterial({ color: 0xd9a77e });
+
+    function box(w, h, d, mat, x, y, z) {
+      var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x || 0, y || 0, z || 0);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      return m;
+    }
+    function cyl(rt, rb, h, seg, mat, x, y, z) {
+      var m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 8), mat);
+      m.position.set(x || 0, y || 0, z || 0);
+      m.castShadow = true;
+      return m;
+    }
+
+    // 1. Lính (Bộ binh / Đặc công / Công binh): mũ sắt, súng, ba lô
+    if (type === "infantry" || type === "commando" || type === "engineer") {
+      var soldiers = [];
+      var offsets = [[-0.65, -0.55], [0.65, -0.55], [-0.55, 0.55], [0.55, 0.55]];
+      var uniMat = type === "commando" ? oliveDark : oliveMat;
+      var helmMat = type === "engineer" ? new THREE.MeshStandardMaterial({ color: 0x8a7d4a, roughness: 0.8 }) : oliveDark;
+      for (var i = 0; i < 4; i++) {
+        var sg = new THREE.Group();
+        sg.position.set(offsets[i][0], 0, offsets[i][1]);
+        sg.add(box(0.36, 0.52, 0.24, uniMat, 0, 0.72, 0)); // thân
+        sg.add(box(0.28, 0.34, 0.16, oliveDark, 0, 0.74, -0.18)); // ba lô
+        sg.add(cyl(0.14, 0.14, 0.22, 8, skinMat, 0, 1.1, 0)); // đầu
+        sg.add(cyl(0.18, 0.17, 0.14, 8, helmMat, 0, 1.2, 0)); // mũ sắt
+        var lLeg = box(0.13, 0.46, 0.14, oliveDark, -0.09, 0.23, 0);
+        var rLeg = box(0.13, 0.46, 0.14, oliveDark, 0.09, 0.23, 0);
+        var lArm = box(0.11, 0.38, 0.12, uniMat, -0.23, 0.76, 0.08);
+        var rArm = box(0.11, 0.38, 0.12, uniMat, 0.23, 0.76, 0.08);
+        sg.add(lLeg); sg.add(rLeg); sg.add(lArm); sg.add(rArm);
+        // Súng trường
+        var gun = box(0.06, 0.08, 0.68, steelMat, 0.16, 0.78, 0.34);
+        sg.add(gun);
+        sg.userData = { leftLeg: lLeg, rightLeg: rLeg, leftArm: lArm, rightArm: rArm };
+        g.add(sg);
+        soldiers.push(sg);
+      }
+      g.userData.soldiers = soldiers;
+      return g;
+    }
+
+    // 2. Xe tăng chủ lực & Xe tăng hạng nặng: xích, bánh, thân vát, tháp pháo, nòng dài
+    if (type === "tank" || type === "heavy_tank") {
+      var isH = type === "heavy_tank";
+      var sc = isH ? 1.18 : 1.0;
+      g.add(box(2.1 * sc, 0.72 * sc, 3.6 * sc, oliveMat, 0, 0.68 * sc, 0)); // thân
+      g.add(box(0.42 * sc, 0.65 * sc, 3.8 * sc, rubberMat, -1.12 * sc, 0.38 * sc, 0)); // xích trái
+      g.add(box(0.42 * sc, 0.65 * sc, 3.8 * sc, rubberMat, 1.12 * sc, 0.38 * sc, 0)); // xích phải
+      var wheels = [];
+      for (var w = -1.35; w <= 1.35; w += 0.68) {
+        var wl = cyl(0.28 * sc, 0.28 * sc, 0.48 * sc, 8, steelMat, -1.12 * sc, 0.32 * sc, w * sc); wl.rotation.z = Math.PI / 2;
+        var wr = cyl(0.28 * sc, 0.28 * sc, 0.48 * sc, 8, steelMat, 1.12 * sc, 0.32 * sc, w * sc); wr.rotation.z = Math.PI / 2;
+        g.add(wl); g.add(wr); wheels.push(wl, wr);
+      }
+      var turret = new THREE.Group();
+      turret.position.set(0, 1.25 * sc, -0.15 * sc);
+      turret.add(box(1.55 * sc, 0.56 * sc, 1.85 * sc, oliveDark, 0, 0, 0));
+      var barrelGroup = new THREE.Group();
+      barrelGroup.position.set(0, 0.05 * sc, 0.95 * sc);
+      var barrel = cyl(0.09 * sc, 0.12 * sc, 2.75 * sc, 8, steelMat, 0, 0, 1.35 * sc);
+      barrel.rotation.x = Math.PI / 2;
+      barrelGroup.add(barrel);
+      barrelGroup.add(box(0.26 * sc, 0.22 * sc, 0.32 * sc, steelMat, 0, 0, 2.65 * sc)); // loa che lửa
+      turret.add(barrelGroup);
+      g.add(turret);
+      g.userData.turret = turret;
+      g.userData.barrelGroup = barrelGroup;
+      g.userData.wheels = wheels;
+      return g;
+    }
+
+    // 3. Thiết giáp (APC) & Phòng không (AA Gun)
+    if (type === "apc" || type === "aa_gun") {
+      g.add(box(1.9, 0.85, 3.5, oliveMat, 0, 0.8, 0));
+      var apcWheels = [];
+      for (var aw = -1.2; aw <= 1.2; aw += 0.8) {
+        var al = cyl(0.36, 0.36, 0.28, 10, rubberMat, -1.02, 0.36, aw); al.rotation.z = Math.PI / 2;
+        var ar = cyl(0.36, 0.36, 0.28, 10, rubberMat, 1.02, 0.36, aw); ar.rotation.z = Math.PI / 2;
+        g.add(al); g.add(ar); apcWheels.push(al, ar);
+      }
+      var t2 = new THREE.Group();
+      t2.position.set(0, 1.4, 0.1);
+      t2.add(box(1.05, 0.45, 1.15, oliveDark, 0, 0, 0));
+      if (type === "aa_gun") {
+        var b1 = cyl(0.055, 0.065, 1.9, 6, steelMat, -0.22, 0.35, 0.9); b1.rotation.x = Math.PI / 3;
+        var b2 = cyl(0.055, 0.065, 1.9, 6, steelMat, 0.22, 0.35, 0.9); b2.rotation.x = Math.PI / 3;
+        t2.add(b1); t2.add(b2);
+        t2.add(box(0.95, 0.42, 0.1, airGrey, 0, 0.55, -0.5)); // radar phòng không
+      } else {
+        var ac = cyl(0.06, 0.075, 1.7, 6, steelMat, 0, 0.04, 1.15); ac.rotation.x = Math.PI / 2;
+        t2.add(ac);
+      }
+      g.add(t2);
+      g.userData.turret = t2;
+      g.userData.wheels = apcWheels;
+      return g;
+    }
+
+    // 4. Pháo mặt đất (có càng, khiên, bánh), Pháo tự hành (SPG), MLRS
+    if (type === "howitzer") {
+      // 2 càng pháo mở hình chữ V phía sau
+      var legL = box(0.22, 0.18, 2.3, oliveDark, -0.65, 0.22, -1.1); legL.rotation.y = 0.28;
+      var legR = box(0.22, 0.18, 2.3, oliveDark, 0.65, 0.22, -1.1); legR.rotation.y = -0.28;
+      g.add(legL); g.add(legR);
+      var hwL = cyl(0.45, 0.45, 0.24, 10, rubberMat, -0.95, 0.45, 0.15); hwL.rotation.z = Math.PI / 2;
+      var hwR = cyl(0.45, 0.45, 0.24, 10, rubberMat, 0.95, 0.45, 0.15); hwR.rotation.z = Math.PI / 2;
+      g.add(hwL); g.add(hwR);
+      // Khiên chắn pháo thủ
+      var shield = box(1.75, 0.95, 0.12, oliveMat, 0, 0.85, 0.45); shield.rotation.x = -0.2;
+      g.add(shield);
+      var bg = new THREE.Group(); bg.position.set(0, 0.95, 0.45);
+      var hBar = cyl(0.09, 0.12, 2.8, 8, steelMat, 0, 0.25, 1.25); hBar.rotation.x = Math.PI / 2 - 0.22;
+      bg.add(hBar); g.add(bg);
+      g.userData.barrelGroup = bg;
+      return g;
+    }
+    if (type === "spg" || type === "mlrs") {
+      g.add(box(2.05, 0.82, 3.9, oliveMat, 0, 0.72, 0));
+      g.add(box(0.4, 0.62, 3.8, rubberMat, -1.1, 0.36, 0));
+      g.add(box(0.4, 0.62, 3.8, rubberMat, 1.1, 0.36, 0));
+      var t3 = new THREE.Group(); t3.position.set(0, 1.38, -0.45);
+      if (type === "mlrs") {
+        g.add(box(1.85, 0.95, 1.25, oliveDark, 0, 1.45, 1.2)); // cabin trước
+        var pod = box(1.55, 0.85, 2.35, steelMat, 0, 0.45, 0); pod.rotation.x = -0.42;
+        t3.add(pod);
+      } else {
+        t3.add(box(1.75, 0.82, 2.1, oliveDark, 0, 0.1, 0));
+        var sBar = cyl(0.1, 0.13, 3.5, 8, steelMat, 0, 0.35, 2.2); sBar.rotation.x = Math.PI / 2 - 0.18;
+        t3.add(sBar);
+      }
+      g.add(t3); g.userData.turret = t3;
+      return g;
+    }
+
+    // 5. Không quân: UAV, Trực thăng, Tiêm kích (xám không quân chuẩn dáng)
+    if (type === "uav") {
+      g.add(box(0.55, 0.36, 2.8, airGrey, 0, 0, 0));
+      g.add(box(4.2, 0.08, 0.55, airGrey, 0, 0.02, 0.1));
+      var tailL = box(0.08, 0.65, 0.55, airDark, -0.35, 0.28, -1.25); tailL.rotation.z = 0.45;
+      var tailR = box(0.08, 0.65, 0.55, airDark, 0.35, 0.28, -1.25); tailR.rotation.z = -0.45;
+      g.add(tailL); g.add(tailR);
+      return g;
+    }
+    if (type === "helicopter") {
+      g.add(box(1.15, 0.95, 3.2, oliveDark, 0, 0, 0.2));
+      g.add(box(0.95, 0.55, 1.2, canopyMat, 0, 0.1, 1.65)); // buồng lái kính
+      g.add(box(0.32, 0.38, 2.8, oliveDark, 0, 0.18, -2.5)); // đuôi
+      g.add(box(3.2, 0.12, 0.65, oliveMat, 0, -0.1, 0.35)); // cánh phụ treo rocket
+      g.add(cyl(0.16, 0.16, 0.95, 6, steelMat, -1.35, -0.25, 0.35));
+      g.add(cyl(0.16, 0.16, 0.95, 6, steelMat, 1.35, -0.25, 0.35));
+      var mainRotor = new THREE.Group(); mainRotor.position.set(0, 0.72, 0.2);
+      mainRotor.add(box(5.6, 0.06, 0.22, steelMat, 0, 0, 0));
+      mainRotor.add(box(0.22, 0.06, 5.6, steelMat, 0, 0, 0));
+      g.add(mainRotor);
+      var tailRotor = box(0.08, 1.2, 0.18, steelMat, 0.24, 0.32, -3.75);
+      g.add(tailRotor);
+      g.userData.mainRotor = mainRotor;
+      g.userData.tailRotor = tailRotor;
+      return g;
+    }
+    if (type === "fighter") {
+      g.add(cyl(0.22, 0.52, 5.2, 8, airGrey, 0, 0, 0.2));
+      g.children[0].rotation.x = Math.PI / 2;
+      g.add(box(0.62, 0.42, 1.6, canopyMat, 0, 0.38, 0.95)); // buồng lái
+      // Cánh tam giác xuôi sau
+      g.add(box(4.8, 0.1, 1.65, airGrey, 0, 0, -0.35));
+      g.add(box(2.4, 0.09, 0.85, airDark, 0, 0.02, -2.1));
+      // 2 cánh đuôi đứng
+      var fL = box(0.1, 1.15, 0.95, airDark, -0.52, 0.58, -2.0); fL.rotation.z = 0.22;
+      var fR = box(0.1, 1.15, 0.95, airDark, 0.52, 0.58, -2.0); fR.rotation.z = -0.22;
+      g.add(fL); g.add(fR);
+      return g;
+    }
+
+    // 6. Hải quân: xám hải quân, đài chỉ huy, pháo, radar
+    if (type === "aircraft_carrier") {
+      var deckLine = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+      var yellowLine = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      g.add(box(4.8, 1.8, 16.5, navalHull, 0, 0.85, 0));
+      g.add(box(6.4, 0.28, 18.2, navalDeck, 0, 1.85, 0));
+      g.add(box(0.24, 0.05, 16.4, deckLine, -0.5, 2.02, 0));
+      g.add(box(0.2, 0.05, 16.4, yellowLine, 2.2, 2.02, 0));
+      // Đài chỉ huy đảo bên mạn phải + tháp radar
+      g.add(box(1.6, 2.8, 4.2, navalHull, 2.4, 3.25, -1.2));
+      g.add(box(1.1, 1.6, 1.6, airDark, 2.4, 5.2, -1.4));
+      g.add(cyl(0.08, 0.12, 2.4, 6, airGrey, 2.4, 6.8, -1.4));
+      g.add(box(1.3, 0.2, 0.2, airGrey, 2.4, 7.8, -1.4));
+      // 2 máy bay đậu sẵn trên boong
+      var deckJets = new THREE.Group();
+      for (var dj = 0; dj < 2; dj++) {
+        var jz = -5.2 + dj * 4.8;
+        deckJets.add(box(0.75, 0.35, 2.3, airGrey, -1.4, 2.18, jz));
+        deckJets.add(box(2.2, 0.1, 0.9, airGrey, -1.4, 2.18, jz - 0.2));
+      }
+      g.add(deckJets);
+      g.userData.deckJets = deckJets;
+      return g;
+    }
+    if (type === "submarine") {
+      var subBody = cyl(0.68, 0.72, 6.2, 12, steelMat, 0, 0.15, 0);
+      subBody.rotation.x = Math.PI / 2;
+      g.add(subBody);
+      g.add(box(0.65, 1.25, 1.65, steelMat, 0, 0.95, 0.4)); // tháp chỉ huy
+      g.add(cyl(0.05, 0.05, 0.95, 6, airGrey, 0, 1.85, 0.6)); // kính tiềm vọng
+      return g;
+    }
+    var shipLen = type === "destroyer" ? 9.2 : (type === "warship" ? 7.4 : (type === "landing_craft" ? 5.8 : 5.2));
+    var shipW = type === "destroyer" ? 2.4 : (type === "landing_craft" ? 2.3 : 1.85);
+    g.add(box(shipW, 1.05, shipLen, navalHull, 0, 0.45, 0));
+    g.add(box(shipW * 0.92, 0.15, shipLen * 0.94, navalDeck, 0, 1.0, 0));
+    if (type === "landing_craft") {
+      g.add(box(shipW * 0.82, 1.1, 1.4, navalHull, 0, 1.55, -shipLen * 0.34));
+      var ramp = box(shipW * 0.88, 1.1, 0.18, steelMat, 0, 0.95, shipLen * 0.5);
+      g.add(ramp);
+      g.userData.ramp = ramp;
+    } else {
+      // Đài chỉ huy + cột radar + tháp pháo hạm
+      g.add(box(shipW * 0.68, 1.45, shipLen * 0.32, navalHull, 0, 1.75, -0.4));
+      g.add(box(shipW * 0.45, 0.95, 1.2, airDark, 0, 2.85, -0.5));
+      g.add(cyl(0.07, 0.1, 2.2, 6, airGrey, 0, 3.85, -0.5)); // cột radar
+      g.add(box(1.1, 0.18, 0.18, airGrey, 0, 4.75, -0.5)); // thanh radar
+      var navTurret = new THREE.Group(); navTurret.position.set(0, 1.25, shipLen * 0.32);
+      navTurret.add(box(0.85, 0.52, 0.95, navalHull, 0, 0, 0));
+      var navBar = cyl(0.065, 0.08, 1.85, 6, steelMat, 0, 0.08, 1.1); navBar.rotation.x = Math.PI / 2;
+      navTurret.add(navBar);
+      g.add(navTurret);
+      g.userData.turret = navTurret;
+    }
+    return g;
+  }
+
+  // Không tô màu đỏ/xanh ngọc hay viền sáng: giữ nguyên màu quân sự thực tế, phân biệt phe bằng cờ nhỏ
+  function applyTeamPaint() {}
+
+  // Chuẩn hóa tỷ lệ tương đối giữa lính, xe, pháo, máy bay, tàu chiến, tàu sân bay
+  function getUnitModelScale(type) {
+    if (type === "infantry" || type === "commando" || type === "engineer") return 0.96;
+    if (type === "aircraft_carrier") return 1.32;
+    if (type === "destroyer" || type === "warship") return 1.24;
+    if (type === "fighter" || type === "helicopter" || type === "uav") return 1.22;
+    return 1.16;
+  }
+
+  // Tách va chạm cứng giữa các đơn vị cùng tầng (không đè lên nhau kể cả ở cầu và khi vừa thả)
+  function resolveHardUnitSeparation(u) {
+    if (!u || !u.alive || u.isBuilding || u.isMine) return;
+    for (var i = 0; i < units.length; i++) {
+      var o = units[i];
+      if (!o.alive || o === u || o.isMine) continue;
+      if (Boolean(o.isAir) !== Boolean(u.isAir)) continue;
+      if (Boolean(o.isNaval) !== Boolean(u.isNaval)) continue;
+      var dx = u.x - o.x;
+      var dz = u.z - o.z;
+      var minDist = u.radius + o.radius + (u.isAir ? 1.6 : 0.35);
+      var d2 = dx * dx + dz * dz;
+      if (d2 < minDist * minDist) {
+        var d = Math.sqrt(d2);
+        var nx = d > 0.001 ? dx / d : Math.cos(u.bobPhase);
+        var nz = d > 0.001 ? dz / d : Math.sin(u.bobPhase);
+        var overlap = (minDist - d) * (o.isBuilding ? 1.0 : 0.55);
+        u.x += nx * overlap;
+        u.z += nz * overlap;
+      }
+    }
+  }
+
+  function createUnitFlag(team, yBase, xOff, zOff, scale) {
     var S = ensureShared();
     var g = new THREE.Group();
     g.position.set(xOff || 0, yBase || 1.2, zOff || 0);
+    if (scale) g.scale.set(scale, scale, scale);
 
     var pole = new THREE.Mesh(S.flagPoleGeo, S.poleMat);
-    pole.position.y = 0.65;
+    pole.position.y = 1.1;
     g.add(pole);
 
     var cloth = new THREE.Mesh(S.flagClothGeo, team === "player" ? S.vnFlagMat : S.enemyFlagMat);
-    cloth.position.set(0.4, 1.05, 0);
+    cloth.position.set(0.7, 1.75, 0);
     g.add(cloth);
 
     return { group: g, cloth: cloth };
@@ -218,93 +456,41 @@ window.BattleUnits = (function () {
 
     var isAir = Boolean(cfg.isAir || isAirType(type));
     var isNaval = Boolean(cfg.isNaval || isNavalType(type));
-    var baseY = isNaval ? 0.02 : (window.BattleMap && window.BattleMap.hasWater && window.BattleMap.hasWater() ? 0.28 : 0);
+    var baseY = isNaval ? 0.04 : (window.BattleMap && window.BattleMap.getHeightAt ? window.BattleMap.getHeightAt(opts.x || 0, opts.z || 0) : 0);
 
     var root = new THREE.Group();
     root.position.set(opts.x || 0, isAir ? 0 : baseY, opts.z || 0);
 
     var model = null;
-    var hpBarW = 2.4;
-    var hpBarH = 0.32;
-    var hpBarY = 2.6;
-    var ringR = 1.8;
     var flyHeight = isAir ? (cfg.flyHeight || 8.5) : 0;
     var shadowMesh = null;
-    var altLine = null;
 
     if (type === "bunker") {
       model = window.BattleMap.createBunkerMesh();
-      hpBarW = 3.6;
-      hpBarH = 0.44;
-      hpBarY = 4.2;
-      ringR = 3.0;
     } else if (type === "at_gun") {
       model = window.BattleMap.createATGunMesh();
-      hpBarW = 3.4;
-      hpBarH = 0.42;
-      hpBarY = 3.6;
-      ringR = 2.8;
     } else if (type === "mine") {
       model = window.BattleMap.createMineMesh();
-      hpBarW = 0.01;
-      hpBarH = 0.01;
-      hpBarY = 0.5;
-      ringR = 1.1;
     } else if (type === "enemy_base") {
       model = window.BattleMap.createEnemyBaseMesh();
-      hpBarW = 5.4;
-      hpBarH = 0.52;
-      hpBarY = 7.4;
-      ringR = 4.6;
       totalEnemyBases++;
     } else if (type === "capital") {
       model = window.BattleMap.createCapitalMesh();
-      hpBarW = 7.4;
-      hpBarH = 0.68;
-      hpBarY = 11.4;
-      ringR = 5.6;
     } else if (type === "player_hq") {
       model = window.BattleMap.createPlayerHQMesh
         ? window.BattleMap.createPlayerHQMesh(opts.defenseKind || defenseKind)
         : window.BattleMap.createCapitalMesh();
-      hpBarW = 7.2;
-      hpBarH = 0.66;
-      hpBarY = (opts.defenseKind || defenseKind) === "base" ? 11.2 : 9.6;
-      ringR = 5.4;
     } else {
-      model = window.VehicleModels.createBattleUnit
-        ? window.VehicleModels.createBattleUnit(type, isEnemy)
-        : window.VehicleModels.createBattleSquad(4, isEnemy);
-
-      if (isSquadType(type)) {
-        hpBarW = 2.2;
-        hpBarH = 0.3;
-        hpBarY = 2.45;
-        ringR = 1.65;
-      } else if (type === "heavy_tank") {
-        hpBarW = 3.5;
-        hpBarH = 0.42;
-        hpBarY = 3.55;
-        ringR = 2.8;
-      } else if (isAir) {
-        hpBarW = type === "fighter" ? 3.5 : (type === "helicopter" ? 3.2 : 2.6);
-        hpBarH = 0.38;
-        hpBarY = flyHeight + 2.35;
-        ringR = type === "fighter" ? 2.6 : (type === "helicopter" ? 2.35 : 1.85);
-      } else if (isNaval) {
-        hpBarW = type === "destroyer" ? 4.4 : (type === "warship" ? 3.6 : 3.0);
-        hpBarH = 0.4;
-        hpBarY = type === "destroyer" ? 4.4 : 3.5;
-        ringR = cfg.radius || 2.8;
-      } else {
-        hpBarW = 3.0;
-        hpBarH = 0.36;
-        hpBarY = 3.2;
-        ringR = cfg.radius || 2.35;
-      }
+      model = createDetailedBattleModel(type);
+      var uSc = getUnitModelScale(type);
+      model.scale.set(uSc, uSc, uSc);
     }
 
     if (!model) return null;
+
+    var isStruct = type === "bunker" || type === "at_gun" || type === "mine" ||
+                   type === "enemy_base" || type === "capital" || type === "player_hq";
+    applyTeamPaint(model, team, isNaval, isStruct);
 
     var initRot = typeof opts.rotY === "number" ? opts.rotY : (isEnemy ? -Math.PI / 2 : Math.PI / 2);
     model.rotation.order = "YXZ";
@@ -319,59 +505,25 @@ window.BattleUnits = (function () {
       shadowMesh.scale.set(shadowRad * 1.15, shadowRad * 0.9, 1);
       shadowMesh.position.set(-flyHeight * 0.14, 0.36, -flyHeight * 0.1);
       root.add(shadowMesh);
-
-      altLine = new THREE.Line(S.altLineGeo, isEnemy ? S.enemyAltLineMat : S.playerAltLineMat);
-      altLine.scale.y = flyHeight;
-      root.add(altLine);
     }
     root.add(model);
 
-    var teamRingColor = isEnemy
-      ? (type === "enemy_base" || type === "at_gun" ? 0xf97316 : 0xef4444)
-      : (isNaval ? 0x38bdf8 : 0x22c55e);
-    var teamRingMat = new THREE.MeshBasicMaterial({
-      color: teamRingColor,
-      transparent: true,
-      opacity: (type === "capital" || type === "player_hq") ? 0.58 : (type === "enemy_base" ? 0.72 : 0.68),
-      side: THREE.DoubleSide,
-      depthWrite: false
-    });
-    var teamRing = new THREE.Mesh(new THREE.RingGeometry(ringR * 0.84, ringR, 24), teamRingMat);
-    teamRing.rotation.x = -Math.PI / 2;
-    teamRing.position.y = isAir ? 0.35 : 0.08;
-    teamRing.visible = type !== "mine";
-    root.add(teamRing);
-
-    var selRingMat = new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
-      transparent: true,
-      opacity: 0.95,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    });
-    var selRing = new THREE.Mesh(new THREE.RingGeometry(ringR * 1.05, ringR * 1.24, 24), selRingMat);
-    selRing.rotation.x = -Math.PI / 2;
-    selRing.position.y = isAir ? 0.37 : 0.1;
-    selRing.visible = false;
-    root.add(selRing);
-
+    // Gắn cờ nhỏ phân biệt ta / địch cho tất cả đơn vị (kể cả lô cốt phòng thủ)
     var flagRef = null;
-    var isStruct = type === "bunker" || type === "at_gun" || type === "mine" ||
-                   type === "enemy_base" || type === "capital" || type === "player_hq";
-    if (!isAir && !isStruct) {
-      if (isSquadType(type)) {
-        flagRef = createUnitFlag(team, 0.95, -0.78, -0.62);
+    if (type !== "mine" && type !== "capital" && type !== "player_hq" && type !== "enemy_base") {
+      if (type === "bunker" || type === "at_gun") {
+        flagRef = createUnitFlag(team, 2.35, -0.9, -0.9, 0.95);
+      } else if (isAir) {
+        flagRef = createUnitFlag(team, 0.65, 0, -0.8, 0.72);
+      } else if (isSquadType(type)) {
+        flagRef = createUnitFlag(team, 0.95, -0.78, -0.62, 0.95);
       } else if (isNaval) {
-        flagRef = createUnitFlag(team, 1.55, 0, -1.6);
+        flagRef = createUnitFlag(team, 1.6, 0, -1.6, 1.05);
       } else {
-        flagRef = createUnitFlag(team, 1.48, -0.58, -0.68);
+        flagRef = createUnitFlag(team, 1.5, -0.58, -0.68, 0.95);
       }
       model.add(flagRef.group);
     }
-
-    var hpBar = createHealthBar(hpBarW, hpBarH, hpBarY, type, team);
-    hpBar.group.visible = type !== "mine";
-    root.add(hpBar.group);
 
     var uInfo = window.GameConfig && window.GameConfig.UNITS && window.GameConfig.UNITS[type];
     var defaultLabel = type === "capital"
@@ -395,6 +547,11 @@ window.BattleUnits = (function () {
       isAir: isAir,
       isNaval: isNaval,
       isTransport: Boolean(cfg.isTransport),
+      isCarrier: Boolean(cfg.isCarrier),
+      deepWaterOnly: Boolean(cfg.deepWaterOnly),
+      deckAircraft: cfg.isCarrier ? ["fighter", "helicopter", "fighter", "helicopter"] : [],
+      launchTimer: 3.0,
+      launchInterval: cfg.launchInterval || 4.0,
       isSubmarine: Boolean(cfg.isSubmarine),
       cargoUnits: Array.isArray(cfg.cargoUnits) ? cfg.cargoUnits.slice() : [],
       hasUnloaded: false,
@@ -405,7 +562,6 @@ window.BattleUnits = (function () {
       prioritizeAir: Boolean(cfg.prioritizeAir),
       canDetectMine: Boolean(cfg.canDetectMine),
       shadowMesh: shadowMesh,
-      altLine: altLine,
       orbitDir: Math.random() < 0.5 ? 1 : -1,
       bobPhase: Math.random() * 6.28,
       team: team,
@@ -416,10 +572,7 @@ window.BattleUnits = (function () {
       isReinforcement: Boolean(opts.isReinforcement),
       root: root,
       model: model,
-      teamRing: teamRing,
-      selRing: selRing,
       flagRef: flagRef,
-      hpBar: hpBar,
       x: opts.x || 0,
       z: opts.z || 0,
       homeX: opts.x || 0,
@@ -460,17 +613,31 @@ window.BattleUnits = (function () {
       triggerRadius: cfg.triggerRadius || 2.6,
       selected: false,
       alive: true,
+      // Lệnh thủ công từ người chơi (nếu có)
       moveTarget: null,
       orderTargetId: null,
+      // Trạng thái AI tự chiến đấu (cập nhật định kỳ vài lần/giây)
+      aiTimer: Math.random() * 0.3,
+      aiTargetId: null,
+      aiMoveGoal: null,
+      aiAction: "advance", // "advance" | "attack" | "retreat" | "kite" | "repair" | "defuse" | "regroup" | "unload"
+      lastAttackerId: null,
+      lastHitTime: -99,
+      stuckCheckTimer: 0,
+      lastCheckX: opts.x || 0,
+      lastCheckZ: opts.z || 0,
+      unstickGoal: null,
       recoilOffset: 0,
       walkPhase: Math.random() * 6.28,
-      smokeTimer: 0.3 + Math.random() * 0.5
+      smokeTimer: 0.3 + Math.random() * 0.45
     };
 
     tagUnit(root, id);
     unitsGroup.add(root);
     units.push(unit);
-    updateHealthBarVisual(unit);
+    resolveHardUnitSeparation(unit);
+    unit.root.position.set(unit.x, unit.baseY, unit.z);
+    updateSquadCountVisual(unit);
     return unit;
   }
 
@@ -481,9 +648,7 @@ window.BattleUnits = (function () {
     return null;
   }
 
-  function getAll() {
-    return units;
-  }
+  function getAll() { return units; }
 
   function getAliveByTeam(team) {
     var out = [];
@@ -528,10 +693,7 @@ window.BattleUnits = (function () {
   }
 
   function getEnemyBaseStatus() {
-    return {
-      alive: getAliveEnemyBases().length,
-      total: totalEnemyBases
-    };
+    return { alive: getAliveEnemyBases().length, total: totalEnemyBases };
   }
 
   function getAliveEnemySpawnPoints() {
@@ -597,13 +759,9 @@ window.BattleUnits = (function () {
     var pPow = getAirPower("player");
     var ePow = getAirPower("enemy");
     var owner = "none";
-    if (pPow > 0 && (ePow === 0 || pPow >= ePow * ratio)) {
-      owner = "player";
-    } else if (ePow > 0 && (pPow === 0 || ePow >= pPow * ratio)) {
-      owner = "enemy";
-    } else if (pPow > 0 && ePow > 0) {
-      owner = "contested";
-    }
+    if (pPow > 0 && (ePow === 0 || pPow >= ePow * ratio)) owner = "player";
+    else if (ePow > 0 && (pPow === 0 || ePow >= pPow * ratio)) owner = "enemy";
+    else if (pPow > 0 && ePow > 0) owner = "contested";
 
     currentAirSuperiority = {
       owner: owner,
@@ -621,28 +779,36 @@ window.BattleUnits = (function () {
   function clearSelection() {
     for (var i = 0; i < units.length; i++) {
       units[i].selected = false;
-      units[i].selRing.visible = false;
     }
   }
 
   function setSelected(unit, isSelected) {
     if (!unit || !unit.alive || unit.team !== "player" || unit.isBuilding) return;
     unit.selected = Boolean(isSelected);
-    unit.selRing.visible = unit.selected;
   }
 
-  function selectByFilter(filterType) {
+  function selectByDomain(domain) {
     clearSelection();
-    var groups = (window.GameConfig && window.GameConfig.BATTLE && window.GameConfig.BATTLE.UNIT_GROUPS) || {};
-    var groupList = groups[filterType] ? groups[filterType].units : null;
     var count = 0;
     for (var i = 0; i < units.length; i++) {
       var u = units[i];
       if (!u.alive || u.team !== "player" || u.isBuilding || u.isMine) continue;
-      var matched = filterType === "all" || u.type === filterType || (groupList && groupList.indexOf(u.type) !== -1);
-      if (matched) {
+      var match = (domain === "air" && u.isAir) ||
+                  (domain === "sea" && u.isNaval) ||
+                  (domain === "ground" && !u.isAir && !u.isNaval);
+      if (match) { u.selected = true; count++; }
+    }
+    return count;
+  }
+
+  function selectByFilter(filterType) {
+    clearSelection();
+    var count = 0;
+    for (var i = 0; i < units.length; i++) {
+      var u = units[i];
+      if (!u.alive || u.team !== "player" || u.isBuilding || u.isMine) continue;
+      if (filterType === "all" || u.type === filterType) {
         u.selected = true;
-        u.selRing.visible = true;
         count++;
       }
     }
@@ -690,6 +856,7 @@ window.BattleUnits = (function () {
       }
       u.moveTarget = { x: dest.x, z: dest.z };
       u.orderTargetId = null;
+      u.unstickGoal = null;
     }
   }
 
@@ -702,30 +869,19 @@ window.BattleUnits = (function () {
       if (targetUnit.isAir && !u.canTargetAir) continue;
       u.orderTargetId = targetUnit.id;
       u.moveTarget = null;
+      u.unstickGoal = null;
       accepted++;
     }
     return accepted;
   }
 
-  function updateHealthBarVisual(u) {
-    if (!u || !u.hpBar) return;
+  function updateSquadCountVisual(u) {
+    if (!u || !isSquadType(u.type) || !u.model || !u.model.userData || !u.model.userData.soldiers) return;
     var ratio = Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp)));
-    var w = Math.max(0.001, u.hpBar.width * ratio);
-    u.hpBar.fill.scale.set(w, u.hpBar.height, 1);
-    u.hpBar.fill.position.x = -(u.hpBar.width - w) * 0.5;
-
-    if (u.team === "player") {
-      if (ratio < 0.35) u.hpBar.fillMat.color.setHex(0xf97316);
-      else if (ratio < 0.65) u.hpBar.fillMat.color.setHex(0xfacc15);
-      else u.hpBar.fillMat.color.setHex(u.isNaval ? 0x38bdf8 : (u.type === "player_hq" ? 0x22c55e : 0x4ade80));
-    }
-
-    if (isSquadType(u.type) && u.model && u.model.userData && u.model.userData.soldiers) {
-      var soldiers = u.model.userData.soldiers;
-      var visibleCount = Math.max(1, Math.ceil(ratio * soldiers.length));
-      for (var s = 0; s < soldiers.length; s++) {
-        soldiers[s].visible = u.alive && s < visibleCount;
-      }
+    var soldiers = u.model.userData.soldiers;
+    var visibleCount = Math.max(1, Math.ceil(ratio * soldiers.length));
+    for (var s = 0; s < soldiers.length; s++) {
+      soldiers[s].visible = u.alive && s < visibleCount;
     }
   }
 
@@ -736,7 +892,6 @@ window.BattleUnits = (function () {
       dmg *= attacker.vsMult[cat];
     }
 
-    // Thưởng Làm chủ bầu trời (+20% cho cả Lục quân & Hải quân phe làm chủ bầu trời)
     if (!attacker.isAir && !attacker.isMine && !attacker.isBuilding &&
         currentAirSuperiority && currentAirSuperiority.owner === attacker.team &&
         currentAirSuperiority.bonus > 0) {
@@ -757,19 +912,23 @@ window.BattleUnits = (function () {
     return Math.max(2, Math.round(dmg));
   }
 
-  function applyDamage(target, amount) {
+  function applyDamage(target, amount, attacker, nowSec) {
     if (!target || !target.alive) return;
     target.hp = Math.max(0, target.hp - amount);
-    updateHealthBarVisual(target);
+    updateSquadCountVisual(target);
+
+    if (attacker && attacker.alive && attacker.team !== target.team && !attacker.isMine) {
+      target.lastAttackerId = attacker.id;
+      target.lastHitTime = typeof nowSec === "number" ? nowSec : 0;
+    }
 
     if (target.hp <= 0) {
       destroyUnit(target);
     }
   }
 
-  // Công khai cho BattleICBM gây sát thương trực tiếp lên đơn vị trong vùng nổ
   function applyDirectDamage(target, amount) {
-    applyDamage(target, amount);
+    applyDamage(target, amount, null, 0);
   }
 
   function destroyUnit(u) {
@@ -787,8 +946,11 @@ window.BattleUnits = (function () {
         window.BattleFX.spawnExplosion({ x: u.x, y: 0.45, z: u.z }, "air_crash");
         window.BattleFX.spawnWreck({ x: u.x, y: 0, z: u.z }, u.rotY, "tank");
       } else if (u.isNaval) {
-        window.BattleFX.spawnExplosion(pos, u.type === "destroyer" ? "naval" : "large");
+        window.BattleFX.spawnExplosion(pos, (u.type === "destroyer" || u.type === "aircraft_carrier") ? "naval" : "large");
         window.BattleFX.spawnWreck(pos, u.rotY, "naval");
+        if (u.isCarrier && u.deckAircraft && u.deckAircraft.length > 0 && u.team === "player" && window.GameUI) {
+          window.GameUI.showToast("⚠️ Tàu sân bay chìm! Mất " + u.deckAircraft.length + " máy bay còn trên boong.");
+        }
       } else if (u.type === "capital" || u.type === "player_hq") {
         window.BattleFX.spawnExplosion(pos, "capital");
         window.BattleFX.spawnWreck(pos, u.rotY, "capital");
@@ -836,18 +998,18 @@ window.BattleUnits = (function () {
       if (d <= splash + u.radius * 0.5) {
         var mult = (mine.vsMult && mine.vsMult[u.category]) ? mine.vsMult[u.category] : 1.0;
         var falloff = Math.max(0.35, 1 - d / (splash + u.radius + 1));
-        applyDamage(u, Math.round(mine.damage * mult * falloff));
+        applyDamage(u, Math.round(mine.damage * mult * falloff), mine, 0);
       }
     }
   }
 
-  // Tàu đổ bộ cập sát bờ biển địch -> hạ cửa đổ bộ & thả quân lên bờ đất gần nhất (GĐ4B)
   function tryUnloadLandingCraft(ship) {
     if (!ship || !ship.alive || !ship.isTransport || ship.hasUnloaded || ship.cargoUnits.length === 0) return false;
     if (!window.BattleMap || !window.BattleMap.findNearestLandPoint) return false;
-    if (ship.team === "player" && ship.x < -24) return false;
+    if (ship.team === "player" && !(window.BattleMap && window.BattleMap.isCoastal4x && window.BattleMap.isCoastal4x()) && ship.x < -16) return false;
+    if (ship.team === "enemy" && ship.x > 16) return false;
 
-    var landSpot = window.BattleMap.findNearestLandPoint(ship.x, ship.z, 7.5);
+    var landSpot = window.BattleMap.findNearestLandPoint(ship.x, ship.z, 8.2);
     if (!landSpot) return false;
 
     ship.hasUnloaded = true;
@@ -880,7 +1042,7 @@ window.BattleUnits = (function () {
     }
 
     if (spawnedCount > 0 && ship.team === "player" && window.GameUI) {
-      window.GameUI.showToast("⚓ Tàu đổ bộ đã cập bờ, thả " + spawnedCount + " đơn vị lên đất liền!");
+      window.GameUI.showToast("⚓ Tàu đổ bộ đã thả " + spawnedCount + " đơn vị lên bờ!");
     }
     return true;
   }
@@ -949,7 +1111,7 @@ window.BattleUnits = (function () {
     return "small";
   }
 
-  function launchSingleProjectile(attacker, target, overrideHitPos) {
+  function launchSingleProjectile(attacker, target, overrideHitPos, nowSec) {
     var pKind = attacker.projectileType || "bullet";
     if (attacker.type === "fighter" && target && target.isAir) {
       pKind = "air_rocket";
@@ -999,7 +1161,7 @@ window.BattleUnits = (function () {
             window.BattleFX.spawnExplosion(impactPos, expSize);
           }
           if (target && target.alive && !overrideHitPos) {
-            applyDamage(target, mainDmg);
+            applyDamage(target, mainDmg, attacker, nowSec);
           }
           if (splashRad > 0) {
             for (var i = 0; i < units.length; i++) {
@@ -1014,18 +1176,18 @@ window.BattleUnits = (function () {
               if (sDist <= splashRad + other.radius * 0.5) {
                 var falloff = Math.max(0.3, 1 - sDist / (splashRad + other.radius + 0.5));
                 var splashDmg = computeDamage(attacker, other);
-                applyDamage(other, Math.round(splashDmg * (overrideHitPos ? 0.9 : 0.52) * falloff));
+                applyDamage(other, Math.round(splashDmg * (overrideHitPos ? 0.9 : 0.52) * falloff), attacker, nowSec);
               }
             }
           }
         }
       });
     } else if (target && target.alive) {
-      applyDamage(target, mainDmg);
+      applyDamage(target, mainDmg, attacker, nowSec);
     }
   }
 
-  function fireAtTarget(attacker, target) {
+  function fireAtTarget(attacker, target, nowSec) {
     if (!attacker || !target || !attacker.alive || !target.alive) return;
     attacker.fireCooldown = attacker.fireRate * (0.92 + Math.random() * 0.16);
 
@@ -1045,152 +1207,363 @@ window.BattleUnits = (function () {
         x: target.x + (Math.random() - 0.5) * 3.0,
         y: attacker.salvoTargetPos.y,
         z: target.z + (Math.random() - 0.5) * 3.0
-      });
+      }, nowSec);
       return;
     }
 
-    launchSingleProjectile(attacker, target, null);
+    launchSingleProjectile(attacker, target, null, nowSec);
   }
 
-  // Tìm mục tiêu phù hợp nhất theo binh chủng & chiến thuật AI của quốc gia (GĐ5A)
-  function findNearestEnemy(u, maxRange, preferCategory) {
+  // ===================== AI TỰ CHIẾN ĐẤU THÔNG MINH (CẬP NHẬT ~3 LẦN/GIÂY) =====================
+  function getCounterScore(u, cand) {
+    var score = 1.0;
+    var cat = cand.category || "infantry";
+    if (u.vsMult && typeof u.vsMult[cat] === "number") {
+      score *= u.vsMult[cat];
+    }
+
+    if (u.type === "commando" && (cand.type === "bunker" || cand.type === "at_gun" || cand.type === "enemy_base" || isArtilleryType(cand.type))) {
+      score *= 2.4;
+    } else if ((u.type === "tank" || u.type === "heavy_tank" || u.type === "apc") && cat === "infantry") {
+      score *= 1.8;
+    } else if ((u.type === "aa_gun" || u.type === "fighter") && cand.isAir) {
+      score *= 3.6;
+    } else if (u.type === "helicopter" && (cat === "tank" || cat === "vehicle")) {
+      score *= 2.1;
+    } else if (u.isSubmarine && cand.isNaval) {
+      score *= 2.8;
+    } else if (isArtilleryType(u.type) && (cand.isBuilding || cat === "infantry")) {
+      score *= 1.6;
+    }
+
+    // Ưu tiên mục tiêu sắp chết để kết liễu nhanh
+    if (cand.hp < cand.maxHp * 0.35) score *= 1.25;
+    return score;
+  }
+
+  function findBestTarget(u, maxRange) {
     var limit = maxRange || 9999;
-
-    if (u.prioritizeAir && u.canTargetAir) {
-      var bestAir = null;
-      var bestAirDist = limit;
-      for (var a = 0; a < units.length; a++) {
-        var ac = units[a];
-        if (!ac.alive || ac.isMine || !ac.isAir || ac.team === u.team) continue;
-        var adx = ac.x - u.x;
-        var adz = ac.z - u.z;
-        var ad = Math.sqrt(adx * adx + adz * adz) - ac.radius;
-        if (ad < bestAirDist) {
-          bestAirDist = ad;
-          bestAir = ac;
-        }
-      }
-      if (bestAir) return bestAir;
-    }
-
-    if (u.isSubmarine) {
-      var bestShip = null;
-      var bestShipDist = limit;
-      for (var s = 0; s < units.length; s++) {
-        var sc = units[s];
-        if (!sc.alive || sc.isMine || !sc.isNaval || sc.team === u.team) continue;
-        var sdx = sc.x - u.x;
-        var sdz = sc.z - u.z;
-        var sd = Math.sqrt(sdx * sdx + sdz * sdz) - sc.radius;
-        if (sd < bestShipDist) {
-          bestShipDist = sd;
-          bestShip = sc;
-        }
-      }
-      if (bestShip) return bestShip;
-    }
-
-    if (preferCategory) {
-      var bestPref = null;
-      var bestPrefDist = limit;
-      for (var p = 0; p < units.length; p++) {
-        var pc = units[p];
-        if (!pc.alive || pc.isMine || pc.team === u.team || pc.category !== preferCategory) continue;
-        if (pc.isAir && !u.canTargetAir) continue;
-        var pdx = pc.x - u.x;
-        var pdz = pc.z - u.z;
-        var pd = Math.sqrt(pdx * pdx + pdz * pdz) - pc.radius;
-        if (pd < bestPrefDist) {
-          bestPrefDist = pd;
-          bestPref = pc;
-        }
-      }
-      if (bestPref) return bestPref;
-    }
-
     var best = null;
-    var bestDist = limit;
+    var bestScore = -1;
+
     for (var i = 0; i < units.length; i++) {
       var cand = units[i];
       if (!cand.alive || cand.isMine || cand.team === u.team) continue;
       if (cand.isAir && !u.canTargetAir) continue;
       var dx = cand.x - u.x;
       var dz = cand.z - u.z;
-      var d = Math.sqrt(dx * dx + dz * dz) - cand.radius;
-      if (d < bestDist) {
-        bestDist = d;
+      var dist = Math.sqrt(dx * dx + dz * dz) - cand.radius;
+      if (dist > limit) continue;
+
+      var counter = getCounterScore(u, cand);
+      var distFactor = 1 / Math.max(4, dist + 8);
+      var inRangeBonus = dist <= u.range ? 1.45 : 1.0;
+      var totalScore = counter * distFactor * inRangeBonus;
+
+      if (totalScore > bestScore) {
+        bestScore = totalScore;
         best = cand;
       }
     }
     return best;
   }
 
-  // Tính tầm phát hiện mục tiêu & ưu tiên mục tiêu theo phong cách tác chiến từng quốc gia (GĐ5A)
-  function getEffectiveEnemyAIProfile(u, cap) {
-    if (u.team !== "enemy" || u.isBuilding) {
-      return { aggro: u.aggroRange, preferCat: null, holdLine: false };
-    }
-
-    if (battleMode === "defense") {
-      // Trong chế độ Địch phản công -> toàn quân địch chủ động tràn sang đánh Sở chỉ huy ta
-      return { aggro: 9999, preferCat: null, holdLine: false };
-    }
-
-    if (enemyAiStyle === "blitz") {
-      // Đánh nhanh: bộ binh, đặc công, thiết giáp, tăng chủ động lao lên từ rất xa
-      var isFast = u.type === "apc" || u.type === "tank" || u.type === "commando" || u.type === "infantry";
-      return { aggro: isFast ? u.aggroRange * 1.55 : u.aggroRange * 1.15, preferCat: null, holdLine: false };
-    }
-
-    if (enemyAiStyle === "commando_raid") {
-      // Đột kích thọc sườn: ưu tiên săn Pháo & Bộ binh phe ta
-      var isRaider = u.type === "commando" || u.type === "apc";
-      return { aggro: isRaider ? u.aggroRange * 1.6 : u.aggroRange, preferCat: isRaider ? "artillery" : null, holdLine: false };
-    }
-
-    if (enemyAiStyle === "fortress") {
-      // Pháo đài cố thủ: giữ đội hình sát tuyến công sự & mìn, không đuổi quá xa
-      return { aggro: u.aggroRange * 0.85, preferCat: null, holdLine: true };
-    }
-
-    if (enemyAiStyle === "artillery") {
-      // Pháo kích tầm xa: pháo bắn rất sớm, quân hộ tống giữ trận địa quanh pháo
-      return {
-        aggro: u.category === "artillery" ? u.aggroRange * 1.2 : u.aggroRange * 0.9,
-        preferCat: u.category === "artillery" ? "infantry" : null,
-        holdLine: u.category !== "artillery"
-      };
-    }
-
-    if (enemyAiStyle === "air_assault" || enemyAiStyle === "naval_air") {
-      // Không kích & Hải-Không: máy bay & tàu chiến chủ động săn tăng/tàu phe ta từ rất sớm
-      var isAirOrSea = u.isAir || u.isNaval;
-      return {
-        aggro: isAirOrSea ? 75.0 : u.aggroRange,
-        preferCat: u.isAir ? "tank" : (u.isNaval ? "naval" : null),
-        holdLine: false
-      };
-    }
-
-    if (enemyAiStyle === "superpower_layered") {
-      // Phòng thủ 3 lớp của Siêu cường:
-      // - Lớp 1 (homeX < 18): giao chiến chủ động ngay
-      // - Lớp 2 (18 <= homeX < 31): giữ vững tuyến 2 cho đến khi địch áp sát hoặc Thủ đô bị thương
-      // - Lớp 3 / Không quân / Hải quân: phản kích mạnh khi chiến tuyến bị chọc thủng
-      var capDamaged = cap && cap.maxHp > 0 && cap.hp < cap.maxHp * 0.85;
-      if (u.isAir || u.isNaval) {
-        return { aggro: 72.0, preferCat: u.isAir ? "artillery" : "naval", holdLine: false };
+  function findNearestThreat(u, maxDist) {
+    var best = null;
+    var bestD = maxDist || 9999;
+    for (var i = 0; i < units.length; i++) {
+      var cand = units[i];
+      if (!cand.alive || cand.isMine || cand.team === u.team || cand.type === "capital") continue;
+      var d = Math.hypot(cand.x - u.x, cand.z - u.z) - cand.radius;
+      if (d < bestD) {
+        bestD = d;
+        best = cand;
       }
-      if (u.homeX < 18) {
-        return { aggro: u.aggroRange * 1.25, preferCat: null, holdLine: false };
+    }
+    return best ? { unit: best, dist: bestD } : null;
+  }
+
+  function countNearby(x, z, radius, team, excludeId) {
+    var cnt = 0;
+    var r2 = radius * radius;
+    for (var i = 0; i < units.length; i++) {
+      var o = units[i];
+      if (!o.alive || o.isMine || o.team !== team || o.id === excludeId) continue;
+      var dx = o.x - x;
+      var dz = o.z - z;
+      if (dx * dx + dz * dz <= r2) cnt++;
+    }
+    return cnt;
+  }
+
+  function findNearestAlly(u, onlyDamagedVehicle) {
+    var best = null;
+    var bestD = 9999;
+    for (var i = 0; i < units.length; i++) {
+      var a = units[i];
+      if (!a.alive || a === u || a.team !== u.team || a.isMine || a.isBuilding) continue;
+      if (onlyDamagedVehicle) {
+        if (!a.isVehicle || a.hp >= a.maxHp * 0.92) continue;
       }
-      if (u.homeX < 31) {
-        return { aggro: capDamaged ? 65.0 : u.aggroRange * 0.92, preferCat: null, holdLine: !capDamaged };
+      var d = Math.hypot(a.x - u.x, a.z - u.z);
+      if (d < bestD) {
+        bestD = d;
+        best = a;
       }
-      return { aggro: capDamaged ? 70.0 : u.aggroRange * 0.85, preferCat: null, holdLine: !capDamaged };
+    }
+    return best ? { unit: best, dist: bestD } : null;
+  }
+
+  function findNearestEnemyMine(u, maxDist) {
+    var best = null;
+    var bestD = maxDist || 22;
+    for (var i = 0; i < units.length; i++) {
+      var m = units[i];
+      if (!m.alive || !m.isMine || m.team === u.team) continue;
+      var d = Math.hypot(m.x - u.x, m.z - u.z);
+      if (d < bestD) {
+        bestD = d;
+        best = m;
+      }
+    }
+    return best;
+  }
+
+  function findPrimaryObjective(u, capital, playerHq) {
+    if (u.team === "player") {
+      if (battleMode === "defense") {
+        return findBestTarget(u, 9999);
+      }
+      // Ưu tiên căn cứ địch gần nhất trước, xong mới tới Thủ đô
+      var bases = getAliveEnemyBases();
+      var bestBase = null;
+      var bestBD = 9999;
+      for (var i = 0; i < bases.length; i++) {
+        var d = Math.hypot(bases[i].x - u.x, bases[i].z - u.z);
+        if (d < bestBD) {
+          bestBD = d;
+          bestBase = bases[i];
+        }
+      }
+      if (bestBase && bestBD < 55) return bestBase;
+      if (capital && capital.alive) return capital;
+      return findBestTarget(u, 9999);
+    } else {
+      if (battleMode === "defense") {
+        if (playerHq && playerHq.alive) return playerHq;
+        return findBestTarget(u, 9999);
+      }
+      return findBestTarget(u, 9999);
+    }
+  }
+
+  function thinkAI(u, capital, playerHq, nowSec) {
+    u.aiAction = "advance";
+    u.aiMoveGoal = null;
+    u.aiTargetId = null;
+
+    if (u.isBuilding) {
+      var bt = findBestTarget(u, u.range + 2);
+      if (bt) u.aiTargetId = bt.id;
+      return;
     }
 
-    return { aggro: u.aggroRange, preferCat: null, holdLine: false };
+    // 1. Tàu đổ bộ chưa thả quân: tự tìm bãi biển gần bờ địch để cập bờ
+    if (u.isTransport && !u.hasUnloaded && window.BattleMap && window.BattleMap.hasWater()) {
+      u.aiAction = "unload";
+      if (window.BattleMap && window.BattleMap.isCoastal4x && window.BattleMap.isCoastal4x() && window.BattlePathfinding) {
+        var bSpot = window.BattlePathfinding.getNearestBeach(u.x, u.z);
+        u.aiMoveGoal = { x: bSpot.seaX, z: bSpot.seaZ };
+      } else {
+        var beachX = u.team === "player" ? 22 : -22;
+        var beachZ = window.BattleMap.getTerrainType() === "archipelago" ? 11.5 : 8.2;
+        u.aiMoveGoal = { x: beachX, z: beachZ };
+      }
+      var nearT = findBestTarget(u, u.range);
+      if (nearT) u.aiTargetId = nearT.id;
+      return;
+    }
+
+    // 2. Bị đánh phía sau (trong 3.5s gần đây) -> quay lại đỡ ngay
+    if (u.lastAttackerId && (nowSec - u.lastHitTime) < 3.5) {
+      var attacker = getById(u.lastAttackerId);
+      if (attacker && attacker.alive && (!attacker.isAir || u.canTargetAir)) {
+        var aDist = Math.hypot(attacker.x - u.x, attacker.z - u.z) - attacker.radius;
+        if (aDist <= Math.max(u.range * 1.35, 22)) {
+          u.aiTargetId = attacker.id;
+          u.aiAction = "attack";
+          return;
+        }
+      }
+    }
+
+    // 3. Công binh: ưu tiên gỡ mìn gần nhất, hoặc đi sửa xe đồng minh bị thương
+    if (u.canDefuseMine) {
+      var mine = findNearestEnemyMine(u, 22);
+      if (mine) {
+        u.aiAction = "defuse";
+        u.aiMoveGoal = { x: mine.x, z: mine.z };
+        return;
+      }
+    }
+    if (u.canRepair) {
+      var dmgAlly = findNearestAlly(u, true);
+      if (dmgAlly && dmgAlly.dist < 28) {
+        u.aiAction = "repair";
+        u.aiMoveGoal = { x: dmgAlly.unit.x, z: dmgAlly.unit.z };
+        var selfDef = findBestTarget(u, u.range);
+        if (selfDef) u.aiTargetId = selfDef.id;
+        return;
+      }
+    }
+
+    // 4. Máu thấp (< 28%) -> lùi ra sau tìm vị trí an toàn (không áp dụng cho máy bay)
+    if (!u.isAir && u.hp < u.maxHp * 0.28) {
+      var threat = findNearestThreat(u, 22);
+      if (threat) {
+        var rx = u.x - threat.unit.x;
+        var rz = u.z - threat.unit.z;
+        var rLen = Math.hypot(rx, rz) || 1;
+        u.aiAction = "retreat";
+        u.aiMoveGoal = { x: u.x + (rx / rLen) * 14, z: u.z + (rz / rLen) * 14 };
+        if (threat.dist <= u.range && (!threat.unit.isAir || u.canTargetAir)) {
+          u.aiTargetId = threat.unit.id;
+        }
+        return;
+      }
+    }
+
+    // 5. Pháo binh tự giữ khoảng cách an toàn khi địch áp sát
+    if (isArtilleryType(u.type)) {
+      var closeEnemy = findNearestThreat(u, (u.closeRangeThreshold || 12) + 4.5);
+      if (closeEnemy) {
+        var kx = u.x - closeEnemy.unit.x;
+        var kz = u.z - closeEnemy.unit.z;
+        var kLen = Math.hypot(kx, kz) || 1;
+        u.aiAction = "kite";
+        u.aiMoveGoal = { x: u.x + (kx / kLen) * 12, z: u.z + (kz / kLen) * 12 };
+        var bestArtTarget = findBestTarget(u, u.range);
+        if (bestArtTarget) u.aiTargetId = bestArtTarget.id;
+        return;
+      }
+    }
+
+    // 6. Chọn mục tiêu tốt nhất theo khắc chế
+    var searchRange = u.team === "enemy" && battleMode === "attack" && enemyAiStyle === "fortress"
+      ? u.aggroRange * 0.95
+      : Math.max(u.aggroRange, 34);
+    var target = findBestTarget(u, searchRange);
+
+    // 7. Không lao đơn độc vào ổ hỏa lực (>= 2 địch gần mục tiêu mà không có đồng minh đi cùng)
+    if (target && !u.isAir && !u.isNaval && u.type !== "heavy_tank") {
+      var enemiesAtTarget = countNearby(target.x, target.z, 13, target.team, null);
+      var alliesNearMe = countNearby(u.x, u.z, 14, u.team, u.id);
+      if (enemiesAtTarget >= 2 && alliesNearMe === 0) {
+        var nearestAlly = findNearestAlly(u, false);
+        if (nearestAlly && nearestAlly.dist > 10 && nearestAlly.dist < 42) {
+          u.aiAction = "regroup";
+          u.aiMoveGoal = { x: nearestAlly.unit.x, z: nearestAlly.unit.z };
+          if (Math.hypot(target.x - u.x, target.z - u.z) - target.radius <= u.range) {
+            u.aiTargetId = target.id;
+          }
+          return;
+        }
+      }
+    }
+
+    // Áp dụng lệnh Chỉ huy quân chủng (Tấn công / Giữ / Cánh trái / Cánh phải / Rút về)
+    if (window.BattleCommanders && window.BattleCommanders.getOrder) {
+      var uDom = u.isAir ? "air" : (u.isNaval ? "sea" : "ground");
+      var cmdOrder = window.BattleCommanders.getOrder(u.team, uDom);
+      if (cmdOrder === "hold") {
+        if (target && Math.hypot(target.x - u.x, target.z - u.z) - target.radius <= u.range) {
+          u.aiTargetId = target.id;
+          u.aiAction = "attack";
+        } else {
+          u.aiAction = "regroup";
+          u.aiMoveGoal = { x: u.homeX, z: u.homeZ };
+        }
+        return;
+      } else if (cmdOrder === "retreat") {
+        u.aiAction = "retreat";
+        u.aiMoveGoal = { x: u.homeX, z: u.homeZ };
+        if (target && Math.hypot(target.x - u.x, target.z - u.z) - target.radius <= u.range) {
+          u.aiTargetId = target.id;
+        }
+        return;
+      } else if (cmdOrder === "left" || cmdOrder === "right") {
+        var flankZ = cmdOrder === "left" ? -92 : 92;
+        if (!target || Math.hypot(target.x - u.x, target.z - u.z) - target.radius > u.range) {
+          u.aiAction = "regroup";
+          u.aiMoveGoal = { x: u.team === "player" ? Math.min(140, u.x + 35) : Math.max(-140, u.x - 35), z: flankZ };
+          if (target) u.aiTargetId = target.id;
+          return;
+        }
+      }
+    }
+
+    // 8. Hết địch gần -> tiến đến mục tiêu chính (Căn cứ / Thủ đô / Sở chỉ huy) để không đơn vị nào đứng yên vô cớ
+    if (!target) {
+      target = findPrimaryObjective(u, capital, playerHq);
+    }
+
+    if (target) {
+      u.aiTargetId = target.id;
+      u.aiAction = "attack";
+    }
+  }
+
+  // Điều hướng né vật cản & đi đúng tâm cầu hẹp trên bản đồ Quần đảo
+  function getSteeredWaypoint(u, tx, tz) {
+    if (u.isAir) return { x: tx, z: tz };
+    if (window.BattlePathfinding && window.BattlePathfinding.isReady && window.BattlePathfinding.isReady()) {
+      var dom = u.deepWaterOnly ? "deep_sea" : (u.isNaval ? "sea" : "ground");
+      return window.BattlePathfinding.findNextWaypoint(u.x, u.z, tx, tz, dom);
+    }
+    if (u.isNaval) return { x: tx, z: tz };
+
+    // 1. Xử lý đi qua 2 cầu hẹp trên bản đồ Quần đảo (z = -2.5)
+    if (window.BattleMap && window.BattleMap.getTerrainType && window.BattleMap.getTerrainType() === "archipelago") {
+      var bridgeZ = -2.5;
+      var crossingLeft = (u.x < -27 && tx > -15) || (u.x > -15 && tx < -27);
+      var crossingRight = (u.x < 11 && tx > 21) || (u.x > 21 && tx < 11);
+      if (crossingLeft && Math.abs(u.z - bridgeZ) > 2.6) {
+        return { x: u.x < -21 ? -27.5 : -14.5, z: bridgeZ };
+      }
+      if (crossingRight && Math.abs(u.z - bridgeZ) > 2.6) {
+        return { x: u.x < 17 ? 11.5 : 22.5, z: bridgeZ };
+      }
+    }
+
+    // 2. Né vật cản phía trước (đồi, đá)
+    var obs = (window.BattleMap && window.BattleMap.getObstacles) ? window.BattleMap.getObstacles() : [];
+    var dx = tx - u.x;
+    var dz = tz - u.z;
+    var dist = Math.hypot(dx, dz);
+    if (dist > 1.0 && obs.length > 0) {
+      var nx = dx / dist;
+      var nz = dz / dist;
+      for (var i = 0; i < obs.length; i++) {
+        var ob = obs[i];
+        var ox = ob.x - u.x;
+        var oz = ob.z - u.z;
+        var proj = ox * nx + oz * nz;
+        if (proj <= 0 || proj >= dist) continue;
+        var perpX = ox - nx * proj;
+        var perpZ = oz - nz * proj;
+        var perpDist = Math.hypot(perpX, perpZ);
+        var safeR = ob.radius + u.radius + 1.4;
+        if (perpDist < safeR) {
+          var side = (ox * nz - oz * nx) >= 0 ? 1 : -1;
+          return {
+            x: ob.x + (-nz * side) * (safeR + 1.8),
+            z: ob.z + (nx * side) * (safeR + 1.8)
+          };
+        }
+      }
+    }
+
+    return { x: tx, z: tz };
   }
 
   function aimAt(u, target, dt) {
@@ -1208,12 +1581,17 @@ window.BattleUnits = (function () {
     }
   }
 
-  function moveUnitToward(u, tx, tz, dt) {
+  function moveUnitToward(u, rawTx, rawTz, dt) {
     if (u.isBuilding || u.speed <= 0) return false;
-    var dx = tx - u.x;
-    var dz = tz - u.z;
+
+    var wp = u.unstickGoal ? u.unstickGoal : getSteeredWaypoint(u, rawTx, rawTz);
+    var dx = wp.x - u.x;
+    var dz = wp.z - u.z;
     var dist = Math.sqrt(dx * dx + dz * dz);
-    if (dist < 0.35) return false;
+    if (dist < 0.45) {
+      if (u.unstickGoal) u.unstickGoal = null;
+      return false;
+    }
 
     var dirX = dx / dist;
     var dirZ = dz / dist;
@@ -1232,8 +1610,8 @@ window.BattleUnits = (function () {
       if (dSq > 0.0001 && dSq < minSep * minSep) {
         var d = Math.sqrt(dSq);
         var push = (minSep - d) / minSep;
-        sepX += (ox / d) * push * 2.1;
-        sepZ += (oz / d) * push * 2.1;
+        sepX += (ox / d) * push * 2.2;
+        sepZ += (oz / d) * push * 2.2;
       }
     }
 
@@ -1255,7 +1633,33 @@ window.BattleUnits = (function () {
 
     u.x = resolved.x;
     u.z = resolved.z;
+    resolveHardUnitSeparation(u);
+    if (!u.isAir && !u.isNaval && window.BattleMap && window.BattleMap.getHeightAt) {
+      u.baseY = window.BattleMap.getHeightAt(u.x, u.z);
+    }
     u.root.position.set(u.x, u.baseY, u.z);
+    // Vệt bọt nước sau tàu khi chạy trên biển
+    if (u.isNaval && window.BattleFX && Math.random() < dt * 8.5) {
+      window.BattleFX.spawnDamageSmoke({ x: u.x - Math.sin(u.rotY) * 2.2, y: 0.14, z: u.z - Math.cos(u.rotY) * 2.2 });
+    }
+
+    // Chống kẹt ở cầu hẹp / góc vật cản
+    u.stuckCheckTimer += dt;
+    if (u.stuckCheckTimer >= 1.1) {
+      var movedDist = Math.hypot(u.x - u.lastCheckX, u.z - u.lastCheckZ);
+      u.lastCheckX = u.x;
+      u.lastCheckZ = u.z;
+      u.stuckCheckTimer = 0;
+      if (movedDist < 0.55 && !u.isAir) {
+        var sideSign = Math.random() < 0.5 ? 1 : -1;
+        u.unstickGoal = {
+          x: u.x - dirZ * sideSign * 4.5,
+          z: u.z + dirX * sideSign * 4.5
+        };
+      } else {
+        u.unstickGoal = null;
+      }
+    }
 
     var moveAngle = Math.atan2(vx, vz);
     var prevRot = u.rotY;
@@ -1307,7 +1711,6 @@ window.BattleUnits = (function () {
   }
 
   function updateVisualsOnly(dt, elapsedSec) {
-    var cam = window.Engine3D ? window.Engine3D.getCamera() : null;
     for (var i = 0; i < units.length; i++) {
       var u = units[i];
       if (!u.alive) continue;
@@ -1327,17 +1730,10 @@ window.BattleUnits = (function () {
             ud.afterburners[af].scale.set(1, flick, 1);
           }
         }
-        var bobY = u.flyHeight + Math.sin(elapsedSec * (u.type === "helicopter" ? 3.2 : 2.1) + u.bobPhase) * 0.26;
-        u.model.position.y = bobY;
-        if (u.altLine) u.altLine.scale.y = bobY;
-        if (u.hpBar) u.hpBar.group.position.y = bobY + 2.25;
+        u.model.position.y = u.flyHeight + Math.sin(elapsedSec * (u.type === "helicopter" ? 3.2 : 2.1) + u.bobPhase) * 0.26;
       } else if (u.isNaval && u.model) {
         u.model.position.y = Math.sin(elapsedSec * 2.2 + u.bobPhase) * 0.08;
         u.model.rotation.z = Math.sin(elapsedSec * 1.6 + u.bobPhase) * 0.03;
-      }
-
-      if (cam && u.hpBar && u.hpBar.group.visible) {
-        u.hpBar.group.quaternion.copy(cam.quaternion);
       }
 
       if (u.flagRef && u.flagRef.cloth) {
@@ -1406,7 +1802,6 @@ window.BattleUnits = (function () {
       }
       if (bestAlly) {
         bestAlly.hp = Math.min(bestAlly.maxHp, bestAlly.hp + eng.repairAmount);
-        updateHealthBarVisual(bestAlly);
         eng.repairCooldown = eng.repairCooldownMax;
         if (window.BattleFX && window.BattleFX.spawnRepairEffect) {
           window.BattleFX.spawnRepairEffect({ x: bestAlly.x, y: 1.0, z: bestAlly.z });
@@ -1442,9 +1837,7 @@ window.BattleUnits = (function () {
         continue;
       }
 
-      if (u.fireCooldown > 0) {
-        u.fireCooldown = Math.max(0, u.fireCooldown - dt);
-      }
+      if (u.fireCooldown > 0) u.fireCooldown = Math.max(0, u.fireCooldown - dt);
 
       if (u.salvoLeft > 0 && u.salvoTargetPos) {
         u.salvoTimer -= dt;
@@ -1455,7 +1848,7 @@ window.BattleUnits = (function () {
             x: u.salvoTargetPos.x + (Math.random() - 0.5) * 4.0,
             y: typeof u.salvoTargetPos.y === "number" ? u.salvoTargetPos.y : 0.6,
             z: u.salvoTargetPos.z + (Math.random() - 0.5) * 4.0
-          });
+          }, elapsedSec);
         }
       }
 
@@ -1466,24 +1859,48 @@ window.BattleUnits = (function () {
       if (u.isTransport && !u.hasUnloaded) {
         tryUnloadLandingCraft(u);
       }
+      // Tàu sân bay phóng máy bay cất cánh tuần tự từ boong
+      if (u.isCarrier && u.deckAircraft && u.deckAircraft.length > 0 && dt > 0) {
+        u.launchTimer -= dt;
+        if (u.launchTimer <= 0) {
+          u.launchTimer = u.launchInterval;
+          var airType = u.deckAircraft.shift();
+          var launched = spawn({
+            type: airType, team: u.team, x: u.x, z: u.z, rotY: u.rotY,
+            isDisembarked: true, isReinforcement: true
+          });
+          if (launched && u.deckAircraft.length === 0 && u.model && u.model.userData && u.model.userData.deckJets) {
+            u.model.userData.deckJets.visible = false;
+          }
+        }
+      }
 
-      if ((u.isVehicle || u.isBuilding || u.isNaval) && u.hp < u.maxHp * 0.55) {
+      // Bốc khói khi dưới 50% máu
+      if (u.hp < u.maxHp * 0.5) {
         u.smokeTimer -= dt;
         if (u.smokeTimer <= 0) {
-          u.smokeTimer = (u.type === "capital" || u.type === "player_hq") ? 0.35 : (u.type === "enemy_base" ? 0.42 : 0.55);
+          u.smokeTimer = (u.type === "capital" || u.type === "player_hq") ? 0.32 : (u.isBuilding ? 0.42 : 0.55);
           if (window.BattleFX) {
-            window.BattleFX.spawnDamageSmoke({
-              x: u.x,
-              y: (u.type === "capital" || u.type === "player_hq") ? 3.8 : (u.type === "enemy_base" ? 2.6 : 1.35),
-              z: u.z
-            });
+            var smokeY = u.isAir
+              ? (u.model.position.y || u.flyHeight)
+              : ((u.type === "capital" || u.type === "player_hq") ? 3.8 : (u.type === "enemy_base" ? 2.6 : 1.25));
+            window.BattleFX.spawnDamageSmoke({ x: u.x, y: smokeY, z: u.z });
           }
         }
       }
 
       if (u.type === "capital") continue;
 
-      var aiProf = getEffectiveEnemyAIProfile(u, capital);
+      // Cập nhật quyết định AI định kỳ (~3 lần/giây) khi không có lệnh thủ công
+      u.aiTimer -= dt;
+      if (u.aiTimer <= 0) {
+        u.aiTimer = 0.28 + Math.random() * 0.1;
+        if (!u.moveTarget && !u.orderTargetId) {
+          thinkAI(u, capital, playerHq, elapsedSec);
+        }
+      }
+
+      // Xác định mục tiêu hiện tại (ưu tiên lệnh thủ công nếu có)
       var target = null;
       if (u.orderTargetId) {
         var ordered = getById(u.orderTargetId);
@@ -1491,67 +1908,50 @@ window.BattleUnits = (function () {
           target = ordered;
         } else {
           u.orderTargetId = null;
+          thinkAI(u, capital, playerHq, elapsedSec);
         }
       }
-
-      if (!target) {
-        target = findNearestEnemy(u, aiProf.aggro, aiProf.preferCat);
-      }
-
-      // Trong chế độ Tấn công: quân ta tự tiến về Thủ đô địch nếu chưa có lệnh khác
-      if (!target && battleMode === "attack" && u.team === "player" && !u.moveTarget && !u.isBuilding && capital && capital.alive) {
-        target = capital;
-      }
-
-      // Trong chế độ Phòng thủ: quân địch tự tiến về Sở chỉ huy phe ta; quân ta tự phòng thủ quanh tuyến & đánh địch gần nhất
-      if (!target && battleMode === "defense" && u.team === "enemy" && !u.isBuilding && playerHq && playerHq.alive) {
-        target = playerHq;
-      }
-      if (!target && battleMode === "defense" && u.team === "player" && !u.isBuilding && !u.moveTarget) {
-        target = findNearestEnemy(u, u.aggroRange * 1.45, null);
-      }
-
-      if (!target && u.team === "enemy" && u.isReinforcement && !u.isBuilding) {
-        target = findNearestEnemy(u, 9999, null);
+      if (!target && u.aiTargetId) {
+        var aiT = getById(u.aiTargetId);
+        if (aiT && aiT.alive) target = aiT;
+        else u.aiTargetId = null;
       }
 
       var moved = false;
 
+      // Ưu tiên 1: Lệnh di chuyển thủ công từ người chơi
       if (u.moveTarget) {
         var mdx = u.moveTarget.x - u.x;
         var mdz = u.moveTarget.z - u.z;
-        if (mdx * mdx + mdz * mdz < 1.8) {
+        if (mdx * mdx + mdz * mdz < 2.2) {
           u.moveTarget = null;
+          u.unstickGoal = null;
+          thinkAI(u, capital, playerHq, elapsedSec);
         } else {
           moved = moveUnitToward(u, u.moveTarget.x, u.moveTarget.z, dt);
         }
 
         if (target) {
-          var tdx = target.x - u.x;
-          var tdz = target.z - u.z;
-          var tDist = Math.sqrt(tdx * tdx + tdz * tdz) - target.radius;
+          var tDist = Math.hypot(target.x - u.x, target.z - u.z) - target.radius;
           if (tDist <= u.range) {
             aimAt(u, target, dt);
-            if (u.fireCooldown <= 0) {
-              fireAtTarget(u, target);
-            }
+            if (u.fireCooldown <= 0) fireAtTarget(u, target, elapsedSec);
           }
         }
-      } else if (u.isTransport && !u.hasUnloaded && u.team === "player" && battleMode === "attack" && capital) {
-        moved = moveUnitToward(u, Math.min(20, capital.x - 16), 9.0, dt);
-        tryUnloadLandingCraft(u);
+      } else if (u.aiMoveGoal && (u.aiAction === "retreat" || u.aiAction === "kite" || u.aiAction === "defuse" || u.aiAction === "repair" || u.aiAction === "regroup" || u.aiAction === "unload")) {
+        // Ưu tiên 2: Di chuyển chiến thuật của AI (lùi, giữ cự ly pháo, gỡ mìn, sửa xe, tập hợp, đổ bộ)
+        moved = moveUnitToward(u, u.aiMoveGoal.x, u.aiMoveGoal.z, dt);
+        if (u.aiAction === "unload") tryUnloadLandingCraft(u);
         if (target) {
-          var ldx = target.x - u.x;
-          var ldz = target.z - u.z;
-          if (Math.sqrt(ldx * ldx + ldz * ldz) - target.radius <= u.range && u.fireCooldown <= 0) {
-            fireAtTarget(u, target);
+          var kDist = Math.hypot(target.x - u.x, target.z - u.z) - target.radius;
+          if (kDist <= u.range) {
+            aimAt(u, target, dt);
+            if (u.fireCooldown <= 0) fireAtTarget(u, target, elapsedSec);
           }
         }
       } else if (target) {
-        var dx = target.x - u.x;
-        var dz = target.z - u.z;
-        var distToEdge = Math.sqrt(dx * dx + dz * dz) - target.radius;
-
+        // Ưu tiên 3: Tiến công & giao chiến mục tiêu
+        var distToEdge = Math.hypot(target.x - u.x, target.z - u.z) - target.radius;
         if (distToEdge <= u.range) {
           if (u.type === "fighter") {
             var curAng = Math.atan2(u.z - target.z, u.x - target.x);
@@ -1562,23 +1962,11 @@ window.BattleUnits = (function () {
             aimAt(u, target, dt);
           }
           if (u.fireCooldown <= 0) {
-            fireAtTarget(u, target);
+            fireAtTarget(u, target, elapsedSec);
           }
         } else if (!u.isBuilding) {
-          // Nếu địch có chiến thuật giữ tuyến (fortress / layered), chỉ đuổi tối đa 14 đơn vị quanh home
-          var distFromHome = Math.hypot(u.x - u.homeX, u.z - u.homeZ);
-          if (u.team === "enemy" && aiProf.holdLine && !u.isReinforcement && distFromHome > 14.0) {
-            moved = moveUnitToward(u, u.homeX, u.homeZ, dt);
-          } else {
-            moved = moveUnitToward(u, target.x, target.z, dt);
-            if (!u.isAir && !u.isNaval) aimAt(u, target, dt);
-          }
-        }
-      } else if (u.team === "enemy" && !u.isBuilding && !u.isReinforcement && battleMode === "attack") {
-        var hdx = u.homeX - u.x;
-        var hdz = u.homeZ - u.z;
-        if (hdx * hdx + hdz * hdz > 4.0) {
-          moved = moveUnitToward(u, u.homeX, u.homeZ, dt);
+          moved = moveUnitToward(u, target.x, target.z, dt);
+          if (!u.isAir && !u.isNaval) aimAt(u, target, dt);
         }
       }
 
@@ -1628,6 +2016,7 @@ window.BattleUnits = (function () {
     isNavalType: isNavalType,
     clearSelection: clearSelection,
     setSelected: setSelected,
+    selectByDomain: selectByDomain,
     selectByFilter: selectByFilter,
     getSelectedPlayerUnits: getSelectedPlayerUnits,
     repositionUnit: repositionUnit,

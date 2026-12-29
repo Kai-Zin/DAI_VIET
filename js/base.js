@@ -1,5 +1,6 @@
-// Quản lý màn hình Quân khu 3x3: dựng các khu công trình, khuôn mẫu bảng tuyển/chế tạo + hàng đợi + nâng cấp giàn giáo
-// Đã dọn sạch toàn bộ nút thử nghiệm (C1-C5, thử giàn giáo, mở khóa thử ICBM)
+// Quản lý màn hình Quân khu 3x3 (v1.0.2):
+// - Dùng bảng giá nâng cấp mới từ GameConfig (Cấp 2 x3, Cấp 3 x6, Cấp 4 x10, Cấp 5 x20)
+// - Tiến trình nâng cấp công trình lưu trong GameState -> tiếp tục chạy khi thoát game
 window.GameBase = (function () {
   var zoneGroups = {};
   var selectedId = null;
@@ -65,6 +66,20 @@ window.GameBase = (function () {
     if (unitListenerBound || !window.GameState || !window.GameState.onUnitCompleted) return;
     unitListenerBound = true;
 
+    if (window.GameState.onBuildingCompleted) {
+      window.GameState.onBuildingCompleted(function (buildingId, newLevel) {
+        var cfg = window.GameConfig.BUILDINGS[buildingId];
+        if (window.GameState.data.mode === "base") {
+          spawnBuilding(buildingId);
+          if (selectedId === buildingId) openPanel(buildingId);
+        }
+        if (window.GameUI) {
+          window.GameUI.update(true);
+          window.GameUI.showToast("Hoàn thành " + (cfg ? cfg.name : buildingId) + " Cấp " + newLevel + "!");
+        }
+      });
+    }
+
     window.GameState.onUnitCompleted(function (buildingId, unitId, count) {
       var uCfg = window.GameConfig.UNITS[unitId];
       if (!uCfg) return;
@@ -94,9 +109,9 @@ window.GameBase = (function () {
       if (window.GameUI) {
         window.GameUI.update();
         var doneMsg = kind === "icbm"
-          ? "Chế tạo xong " + count + " " + uCfg.name + "! Đoàn xe ICBM đang chở vào bãi tên lửa."
+          ? "Chế tạo xong " + count + " " + uCfg.name + "!"
           : (kind === "naval"
-            ? "Hạ thủy xong " + count + " " + uCfg.name + "! Đang từ ngoài khơi tiến vào Quân cảng."
+            ? "Hạ thủy xong " + count + " " + uCfg.name + "!"
             : "Hoàn thành " + count + " " + uCfg.name + "!");
         window.GameUI.showToast(doneMsg);
       }
@@ -113,10 +128,7 @@ window.GameBase = (function () {
         var tName = tCfg ? tCfg.name : techId;
         if (window.GameUI) {
           window.GameUI.update();
-          var msg = techId === "icbm"
-            ? "Nghiên cứu xong " + tName + "! Đã đáp ứng điều kiện công nghệ cho Khu ICBM."
-            : "Nghiên cứu hoàn tất: " + tName + "!";
-          window.GameUI.showToast(msg);
+          window.GameUI.showToast("Nghiên cứu hoàn tất: " + tName + "!");
         }
         if (window.GameState.data.mode === "base" && (selectedId === "research" || selectedId === "icbm")) {
           openPanel(selectedId);
@@ -146,17 +158,12 @@ window.GameBase = (function () {
       spawnBuilding(bIds[i]);
     }
 
-    seedInitialTraffic();
+    if (window.TrafficSystem && window.TrafficSystem.seedInitialUnits) {
+      window.TrafficSystem.seedInitialUnits();
+    }
 
     if (selectedId) {
       openPanel(selectedId);
-    }
-  }
-
-  function seedInitialTraffic() {
-    if (!window.TrafficSystem) return;
-    if (window.TrafficSystem.seedInitialUnits) {
-      window.TrafficSystem.seedInitialUnits();
     }
   }
 
@@ -207,7 +214,7 @@ window.GameBase = (function () {
 
     if (selectedId) {
       panelTickTimer += dtRealSec;
-      if (panelTickTimer >= 0.12) {
+      if (panelTickTimer >= 0.15) {
         panelTickTimer = 0;
         refreshQueueProgressUI(selectedId);
       }
@@ -219,17 +226,26 @@ window.GameBase = (function () {
     var queue = buildingId === "research"
       ? (window.GameState.getResearchQueue ? window.GameState.getResearchQueue() : [])
       : (window.GameState.getQueue ? window.GameState.getQueue(buildingId) : []);
-    if (!queue || queue.length === 0) return;
-
-    var first = queue[0];
-    var barEl = document.getElementById("queue-bar-0");
-    var timeEl = document.getElementById("queue-time-0");
-    if (barEl && first.totalTime > 0) {
-      var pct = Math.max(0, Math.min(100, ((first.totalTime - first.remaining) / first.totalTime) * 100));
-      barEl.style.width = pct.toFixed(1) + "%";
+    if (queue && queue.length > 0) {
+      var first = queue[0];
+      var barEl = document.getElementById("queue-bar-0");
+      var timeEl = document.getElementById("queue-time-0");
+      if (barEl && first.totalTime > 0) {
+        var pct = Math.max(0, Math.min(100, ((first.totalTime - first.remaining) / first.totalTime) * 100));
+        barEl.style.width = pct.toFixed(1) + "%";
+      }
+      if (timeEl) timeEl.textContent = formatDuration(first.remaining);
     }
-    if (timeEl) {
-      timeEl.textContent = formatDuration(first.remaining);
+
+    var upg = window.GameState.getBuildingUpgrade ? window.GameState.getBuildingUpgrade(buildingId) : null;
+    if (upg) {
+      var uBar = document.getElementById("bld-upg-bar");
+      var uTime = document.getElementById("bld-upg-time");
+      if (uBar && upg.totalTime > 0) {
+        var upct = Math.max(0, Math.min(100, ((upg.totalTime - upg.remaining) / upg.totalTime) * 100));
+        uBar.style.width = upct.toFixed(1) + "%";
+      }
+      if (uTime) uTime.textContent = formatDuration(upg.remaining);
     }
   }
 
@@ -252,24 +268,19 @@ window.GameBase = (function () {
   }
 
   function getUpgradeCost(id) {
-    var cfg = window.GameConfig.BUILDINGS[id];
-    var bld = window.GameState.data.buildings[id];
-    var lv = bld ? bld.level : 1;
-    var mult = Math.pow(cfg.costMultiplier || 1.6, lv - 1);
-    return {
-      money: Math.floor((cfg.baseUpgradeCost.money || 0) * mult),
-      steel: Math.floor((cfg.baseUpgradeCost.steel || 0) * mult),
-      oil: Math.floor((cfg.baseUpgradeCost.oil || 0) * mult)
-    };
+    if (window.GameState && window.GameState.getBuildingUpgradeCost) {
+      return window.GameState.getBuildingUpgradeCost(id);
+    }
+    return { money: 0, steel: 0, oil: 0 };
   }
 
   function formatCost(cost) {
     if (!cost) return "Miễn phí";
     var parts = [];
-    if (cost.money) parts.push(cost.money + " Tiền");
-    if (cost.steel) parts.push(cost.steel + " Thép");
-    if (cost.oil) parts.push(cost.oil + " Dầu");
-    if (cost.manpower) parts.push(cost.manpower + " Lính");
+    if (cost.money) parts.push(cost.money.toLocaleString("vi-VN") + " Tiền");
+    if (cost.steel) parts.push(cost.steel.toLocaleString("vi-VN") + " Thép");
+    if (cost.oil) parts.push(cost.oil.toLocaleString("vi-VN") + " Dầu");
+    if (cost.manpower) parts.push(cost.manpower.toLocaleString("vi-VN") + " Lính");
     return parts.join(", ") || "Miễn phí";
   }
 
@@ -288,10 +299,7 @@ window.GameBase = (function () {
     if (s >= 60) {
       var mins = Math.floor(s / 60);
       var rem = Math.ceil(s % 60);
-      if (rem === 60) {
-        mins++;
-        rem = 0;
-      }
+      if (rem === 60) { mins++; rem = 0; }
       return mins + "p " + (rem < 10 ? "0" + rem : rem) + "s";
     }
     return s.toFixed(1) + "s";
@@ -443,13 +451,9 @@ window.GameBase = (function () {
       html += "<div style='background:rgba(30,41,59,0.55);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px;margin-bottom:7px;'>";
       html += "<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px;'>";
       html += "<b style='font-size:13px;'>" + tCfg.name + "</b>";
-      if (done) {
-        html += "<span style='font-size:11px;color:#80ed99;font-weight:700;'>Đã xong</span>";
-      } else if (queued) {
-        html += "<span style='font-size:11px;color:#fde047;font-weight:700;'>Đang chờ</span>";
-      } else {
-        html += "<span style='font-size:11px;color:#93c5fd;'>Cấp " + reqLv + "</span>";
-      }
+      if (done) html += "<span style='font-size:11px;color:#80ed99;font-weight:700;'>Đã xong</span>";
+      else if (queued) html += "<span style='font-size:11px;color:#fde047;font-weight:700;'>Đang chờ</span>";
+      else html += "<span style='font-size:11px;color:#93c5fd;'>Cấp " + reqLv + "</span>";
       html += "</div>";
       html += "<p style='font-size:12px;color:#cbd5e1;margin-bottom:5px;'>" + (tCfg.description || "") + "</p>";
 
@@ -478,6 +482,7 @@ window.GameBase = (function () {
     var isMax = lv >= cfg.maxLevel;
     var cost = getUpgradeCost(id);
     var unlocked = window.GameState.isBuildingUnlocked ? window.GameState.isBuildingUnlocked(id) : true;
+    var activeUpg = window.GameState.getBuildingUpgrade ? window.GameState.getBuildingUpgrade(id) : null;
 
     var html = "<p style='color:#cbd5e1;margin-bottom:8px;font-size:13px;'>" + cfg.description + "</p>";
     html += "<p style='margin-bottom:6px;'><b>Cấp hiện tại:</b> " + lv + " / " + cfg.maxLevel + "</p>";
@@ -486,59 +491,24 @@ window.GameBase = (function () {
       var rates = window.GameState.getProductionRates();
       var limits = window.GameState.getStorageLimits();
       var cpLim = window.GameState.getCommandPointLimit ? window.GameState.getCommandPointLimit() : 30;
-      var totalInf = (data.army.infantry || 0) + (data.army.commando || 0) + (data.army.engineer || 0);
-      html += "<p style='font-size:13px;'>Thu nhập Tiền: <b>+" + rates.money.toFixed(1) + "/giây</b></p>";
-      html += "<p style='font-size:13px;'>Kho Tiền tối đa: <b>" + limits.money + "</b></p>";
+      html += "<p style='font-size:13px;'>Thu nhập Tiền: <b>+" + Math.round(rates.money * 60) + "/phút</b></p>";
+      html += "<p style='font-size:13px;'>Kho Tiền tối đa: <b>" + limits.money.toLocaleString("vi-VN") + "</b></p>";
       html += "<p style='font-size:13px;'>Giới hạn Điểm chỉ huy: <b style='color:#fde68a;'>" + cpLim + " ĐCH</b></p>";
-      html += "<p style='margin-top:6px;color:#80ed99;font-size:13px;'>Tổng quân bộ binh: <b>" + totalInf + "</b></p>";
     } else if (id === "barracks") {
       var brkRate = lv * (cfg.manpowerPerSecPerLevel || 0.8);
       var speedPct = Math.round((window.GameState.getBuildingSpeedMultiplier("barracks") - 1) * 100);
-      html += "<p style='font-size:13px;'>Hồi nhân lực: <b>+" + brkRate.toFixed(1) + " Lính/giây</b></p>";
+      html += "<p style='font-size:13px;'>Hồi nhân lực: <b>+" + Math.round(brkRate * 60) + " Lính/phút</b></p>";
       html += "<p style='font-size:13px;'>Tốc độ huấn luyện: <b>+" + speedPct + "%</b></p>";
     } else if (id === "icbm") {
       var cap = window.GameState.getBuildingUnitCapacity("icbm");
       var stored = (data.army && data.army.icbm_missile) ? data.army.icbm_missile : 0;
-      var icbmSpeedPct = Math.round((window.GameState.getBuildingSpeedMultiplier("icbm") - 1) * 100);
       html += "<p style='font-size:13px;'>Tên lửa ICBM trong kho: <b style='color:#80ed99;'>" + stored + " / " + cap + "</b></p>";
-      html += "<p style='font-size:13px;'>Tốc độ chế tạo: <b>+" + icbmSpeedPct + "%</b></p>";
-    } else if (id === "armor") {
-      var armorSpeedPct = Math.round((window.GameState.getBuildingSpeedMultiplier("armor") - 1) * 100);
-      var totalArmor = (data.army.apc || 0) + (data.army.tank || 0) + (data.army.heavy_tank || 0);
-      html += "<p style='font-size:13px;'>Tổng lực lượng cơ giới: <b style='color:#80ed99;'>" + totalArmor + "</b></p>";
-      html += "<p style='font-size:13px;'>Tốc độ chế tạo: <b>+" + armorSpeedPct + "%</b></p>";
-    } else if (id === "artillery") {
-      var artSpeedPct = Math.round((window.GameState.getBuildingSpeedMultiplier("artillery") - 1) * 100);
-      var totalArt = (data.army.howitzer || 0) + (data.army.aa_gun || 0) + (data.army.spg || 0) + (data.army.mlrs || 0);
-      html += "<p style='font-size:13px;'>Tổng hỏa lực pháo binh: <b style='color:#80ed99;'>" + totalArt + "</b></p>";
-      html += "<p style='font-size:13px;'>Tốc độ chế tạo: <b>+" + artSpeedPct + "%</b></p>";
-    } else if (id === "airfield") {
-      var airSpeedPct = Math.round((window.GameState.getBuildingSpeedMultiplier("airfield") - 1) * 100);
-      var totalAir = (data.army.uav || 0) + (data.army.helicopter || 0) + (data.army.fighter || 0);
-      html += "<p style='font-size:13px;'>Tổng lực lượng không quân: <b style='color:#80ed99;'>" + totalAir + "</b></p>";
-      html += "<p style='font-size:13px;'>Tốc độ chế tạo: <b>+" + airSpeedPct + "%</b></p>";
     } else if (id === "logistics") {
       var sb = cfg.storageBonusPerLevel || {};
-      var totalLogVeh = (data.army.supply_truck || 0) + (data.army.fuel_tanker || 0);
       var logSteelRate = lv * (cfg.steelPerSecPerLevel || 0);
       var logOilRate = lv * (cfg.oilPerSecPerLevel || 0);
-      html += "<p style='font-size:13px;'>Tăng sức chứa: <b style='color:#80ed99;'>+" + (lv * (sb.money || 0)) + " Tiền, +" + (lv * (sb.steel || 0)) + " Thép, +" + (lv * (sb.oil || 0)) + " Dầu, +" + (lv * (sb.manpower || 0)) + " Lính</b></p>";
-      html += "<p style='font-size:13px;'>Cung ứng thêm: <b>+" + logSteelRate.toFixed(1) + " Thép/s, +" + logOilRate.toFixed(1) + " Dầu/s</b></p>";
-      html += "<p style='font-size:13px;'>Đội xe hậu cần: <b style='color:#80ed99;'>" + totalLogVeh + "</b></p>";
-    } else if (id === "research") {
-      var resSpeedPct = Math.round((window.GameState.getBuildingSpeedMultiplier("research") - 1) * 100);
-      var allTechs = Object.keys(window.GameConfig.TECHNOLOGIES || {});
-      var doneCount = 0;
-      for (var tk = 0; tk < allTechs.length; tk++) {
-        if (window.GameState.isTechResearched(allTechs[tk])) doneCount++;
-      }
-      html += "<p style='font-size:13px;'>Công nghệ đã hoàn thành: <b style='color:#80ed99;'>" + doneCount + " / " + allTechs.length + "</b></p>";
-      html += "<p style='font-size:13px;'>Tốc độ nghiên cứu: <b>+" + resSpeedPct + "%</b></p>";
-    } else if (id === "port") {
-      var portSpeedPct = Math.round((window.GameState.getBuildingSpeedMultiplier("port") - 1) * 100);
-      var totalNavy = (data.army.landing_craft || 0) + (data.army.patrol_boat || 0) + (data.army.warship || 0) + (data.army.submarine || 0) + (data.army.destroyer || 0);
-      html += "<p style='font-size:13px;'>Tổng hạm đội hải quân: <b style='color:#80ed99;'>" + totalNavy + "</b></p>";
-      html += "<p style='font-size:13px;'>Tốc độ đóng tàu: <b>+" + portSpeedPct + "%</b></p>";
+      html += "<p style='font-size:13px;'>Tăng sức chứa: <b style='color:#80ed99;'>+" + (lv * (sb.money || 0)).toLocaleString("vi-VN") + " Tiền, +" + (lv * (sb.steel || 0)).toLocaleString("vi-VN") + " Thép, +" + (lv * (sb.oil || 0)).toLocaleString("vi-VN") + " Dầu</b></p>";
+      html += "<p style='font-size:13px;'>Cung ứng thêm: <b>+" + Math.round(logSteelRate * 60) + " Thép/phút, +" + Math.round(logOilRate * 60) + " Dầu/phút</b></p>";
     }
 
     if (!unlocked) {
@@ -561,9 +531,15 @@ window.GameBase = (function () {
       }
 
       html += "<div style='margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.15);'>";
-      var isUpgradingNow = window.UpgradeFX && window.UpgradeFX.isUpgrading(id);
-      if (isUpgradingNow) {
-        html += "<p style='color:#fde047;font-size:13px;'>Đang thi công nâng cấp công trình...</p>";
+      if (activeUpg) {
+        var upct = activeUpg.totalTime > 0
+          ? Math.max(0, Math.min(100, ((activeUpg.totalTime - activeUpg.remaining) / activeUpg.totalTime) * 100))
+          : 0;
+        html += "<div style='display:flex;justify-content:space-between;font-size:12px;color:#fde047;margin-bottom:4px;'>";
+        html += "<span>🏗️ Đang nâng lên Cấp " + activeUpg.targetLevel + "...</span>";
+        html += "<b id='bld-upg-time'>" + formatDuration(activeUpg.remaining) + "</b></div>";
+        html += "<div style='height:6px;background:rgba(255,255,255,0.14);border-radius:3px;overflow:hidden;'>";
+        html += "<div id='bld-upg-bar' style='height:100%;width:" + upct.toFixed(1) + "%;background:#facc15;'></div></div>";
       } else if (isMax) {
         html += "<p style='color:#80ed99;font-size:13px;'><b>Đã đạt cấp tối đa (Cấp " + cfg.maxLevel + ").</b></p>";
       } else {
@@ -589,14 +565,10 @@ window.GameBase = (function () {
     function syncUnitQtyPreview(uid, newQty) {
       var uCfg = window.GameConfig.UNITS[uid];
       if (!uCfg) return 1;
-      var q = Math.floor(Number(newQty) || 1);
-      if (q < 1) q = 1;
-      if (q > 99) q = 99;
+      var q = Math.max(1, Math.min(99, Math.floor(Number(newQty) || 1)));
 
       var inputEl = document.getElementById("qty-input-" + uid);
-      if (inputEl && parseInt(inputEl.value, 10) !== q) {
-        inputEl.value = q;
-      }
+      if (inputEl && parseInt(inputEl.value, 10) !== q) inputEl.value = q;
 
       var effTime = window.GameState.getEffectiveTrainTime(id, uid);
       var totalCost = multiplyCost(uCfg.cost, q);
@@ -606,9 +578,7 @@ window.GameBase = (function () {
       }
 
       var btnEl = document.getElementById("btn-train-" + uid);
-      if (btnEl) {
-        btnEl.textContent = actionLabel + " " + q + " " + uCfg.name;
-      }
+      if (btnEl) btnEl.textContent = actionLabel + " " + q + " " + uCfg.name;
       return q;
     }
 
@@ -617,13 +587,10 @@ window.GameBase = (function () {
       qtyInputs[qi].addEventListener("input", function () {
         var uid = this.getAttribute("data-uid");
         var parsed = parseInt(this.value, 10);
-        if (!isNaN(parsed) && parsed >= 1) {
-          syncUnitQtyPreview(uid, parsed);
-        }
+        if (!isNaN(parsed) && parsed >= 1) syncUnitQtyPreview(uid, parsed);
       });
       qtyInputs[qi].addEventListener("change", function () {
-        var uid = this.getAttribute("data-uid");
-        syncUnitQtyPreview(uid, this.value);
+        syncUnitQtyPreview(this.getAttribute("data-uid"), this.value);
       });
     }
 
@@ -642,9 +609,7 @@ window.GameBase = (function () {
     for (var mb = 0; mb < maxBtns.length; mb++) {
       maxBtns[mb].addEventListener("click", function () {
         var uid = this.getAttribute("data-uid");
-        var maxQty = window.GameState.getMaxTrainableCount
-          ? window.GameState.getMaxTrainableCount(id, uid)
-          : 1;
+        var maxQty = window.GameState.getMaxTrainableCount ? window.GameState.getMaxTrainableCount(id, uid) : 1;
         syncUnitQtyPreview(uid, maxQty);
       });
     }
@@ -660,7 +625,6 @@ window.GameBase = (function () {
           window.GameUI.showToast(res.reason || "Không thể thực hiện!");
           return;
         }
-        window.GameUI.update();
         openPanel(id);
       });
     }
@@ -670,7 +634,6 @@ window.GameBase = (function () {
       cancelBtns[c].addEventListener("click", function () {
         var qIdx = parseInt(this.getAttribute("data-qidx"), 10);
         if (window.GameState.cancelQueueItem(id, qIdx)) {
-          window.GameUI.update();
           window.GameUI.showToast("Đã hủy và hoàn trả tài nguyên.");
           openPanel(id);
         }
@@ -686,7 +649,6 @@ window.GameBase = (function () {
           window.GameUI.showToast(res.reason || "Không thể nghiên cứu!");
           return;
         }
-        window.GameUI.update();
         openPanel(id);
       });
     }
@@ -696,7 +658,6 @@ window.GameBase = (function () {
       resCancelBtns[rc].addEventListener("click", function () {
         var rIdx = parseInt(this.getAttribute("data-ridx"), 10);
         if (window.GameState.cancelResearchItem(rIdx)) {
-          window.GameUI.update();
           window.GameUI.showToast("Đã hủy nghiên cứu và hoàn trả tài nguyên.");
           openPanel(id);
         }
@@ -704,70 +665,30 @@ window.GameBase = (function () {
     }
   }
 
-  function runBuildingUpgradeAnimation(id, nextLv) {
-    var cfg = window.GameConfig.BUILDINGS[id];
-    if (!cfg) return;
-
-    if (!window.UpgradeFX) {
-      window.GameState.data.buildings[id].level = nextLv;
-      spawnBuilding(id);
-      window.GameUI.update();
-      if (selectedId === id) openPanel(id);
-      return;
-    }
-
-    var sc = cfg.scaffold || {
-      x: cfg.position ? cfg.position.x : 0,
-      z: cfg.position ? cfg.position.z : 0,
-      width: 14,
-      height: 6.5,
-      depth: 10
-    };
-
-    window.GameUI.showToast("Đang dựng giàn giáo " + cfg.name + " lên Cấp " + nextLv + "...");
-    window.UpgradeFX.start({
-      id: id,
-      x: sc.x,
-      z: sc.z,
-      width: sc.width,
-      height: sc.height,
-      depth: sc.depth,
-      duration: 2.4,
-      onComplete: function () {
-        window.GameState.data.buildings[id].level = nextLv;
-        spawnBuilding(id);
-        window.GameUI.update();
-        if (selectedId === id) openPanel(id);
-        window.GameUI.showToast("Hoàn thành " + cfg.name + " Cấp " + nextLv + "!");
-      }
-    });
-
-    if (selectedId === id) openPanel(id);
-  }
-
   function upgradeBuilding(id) {
     var cfg = window.GameConfig.BUILDINGS[id];
-    var bld = window.GameState.data.buildings[id];
-    if (!cfg || !bld || bld.level >= cfg.maxLevel) return;
-    if (window.UpgradeFX && window.UpgradeFX.isUpgrading(id)) return;
-    if (window.GameState.isBuildingUnlocked && !window.GameState.isBuildingUnlocked(id)) {
-      window.GameUI.showToast("Công trình chưa được mở khóa!");
+    var res = window.GameState.startBuildingUpgrade(id);
+    if (!res.ok) {
+      window.GameUI.showToast(res.reason || "Không thể nâng cấp!");
       return;
     }
 
-    if (id !== "hq" && id !== "icbm" && bld.level >= window.GameState.data.buildings.hq.level) {
-      window.GameUI.showToast("Cần nâng cấp Sở chỉ huy trước!");
-      return;
+    if (window.UpgradeFX && cfg) {
+      var sc = cfg.scaffold || {
+        x: cfg.position ? cfg.position.x : 0,
+        z: cfg.position ? cfg.position.z : 0,
+        width: 14, height: 6.5, depth: 10
+      };
+      window.UpgradeFX.start({
+        id: id,
+        x: sc.x, z: sc.z, width: sc.width, height: sc.height, depth: sc.depth,
+        duration: Math.min(2.5, res.duration),
+        onComplete: function () {}
+      });
     }
 
-    var cost = getUpgradeCost(id);
-    if (!window.GameState.spendResources(cost)) {
-      window.GameUI.showToast("Không đủ tài nguyên để nâng cấp!");
-      return;
-    }
-
-    window.GameUI.update();
-    runBuildingUpgradeAnimation(id, bld.level + 1);
+    window.GameUI.showToast("Bắt đầu nâng cấp " + (cfg ? cfg.name : id) + " (" + formatDuration(res.duration) + ")");
+    if (selectedId === id) openPanel(id);
   }
 
   return {

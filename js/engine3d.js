@@ -79,8 +79,8 @@ window.Engine3D = (function () {
       (frustumSize * aspect) / 2,
       frustumSize / 2,
       -frustumSize / 2,
-      1,
-      550
+      -1000,
+      2500
     );
 
     recalcZoomLimits();
@@ -138,6 +138,21 @@ window.Engine3D = (function () {
     if (typeof opts.baseSpanX === "number") baseSpanX = opts.baseSpanX;
     if (typeof opts.baseSpanY === "number") baseSpanY = opts.baseSpanY;
     if (typeof opts.maxZoom === "number") maxZoom = opts.maxZoom;
+    if (typeof opts.minZoom === "number") minZoom = opts.minZoom;
+    if (typeof opts.shadowRange === "number" && dirLight && dirLight.shadow && dirLight.shadow.camera) {
+      var sd = opts.shadowRange;
+      dirLight.shadow.camera.left = -sd; dirLight.shadow.camera.right = sd;
+      dirLight.shadow.camera.top = sd; dirLight.shadow.camera.bottom = -sd;
+      dirLight.shadow.camera.far = Math.max(280, sd * 3.5);
+      dirLight.shadow.camera.updateProjectionMatrix();
+    }
+    if (scene) {
+      if (opts.fogColor && opts.fogDensity) {
+        scene.fog = new THREE.FogExp2(opts.fogColor, opts.fogDensity);
+      } else if (opts.clearFog) {
+        scene.fog = null;
+      }
+    }
 
     onResize();
 
@@ -164,7 +179,7 @@ window.Engine3D = (function () {
     } else {
       var fitWidthZoom = (frustumSize * aspect) / baseSpanX;
       var fitHeightZoom = frustumSize / baseSpanY;
-      var minFloor = isTopDown ? 0.22 : 0.32;
+      var minFloor = isTopDown ? 0.16 : 0.14;
       minZoom = Math.max(minFloor, Math.min(0.95, Math.min(fitWidthZoom, fitHeightZoom)));
     }
 
@@ -198,7 +213,7 @@ window.Engine3D = (function () {
     scene.add(hemiLight);
 
     dirLight = new THREE.DirectionalLight(0xfff1d6, 0.98);
-    dirLight.position.set(55, 88, 38);
+    dirLight.position.set(110, 92, 68);
     dirLight.castShadow = HIGH_PRESET.shadows;
     dirLight.shadow.mapSize.width = HIGH_PRESET.shadowMapSize;
     dirLight.shadow.mapSize.height = HIGH_PRESET.shadowMapSize;

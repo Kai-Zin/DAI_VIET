@@ -75,46 +75,48 @@
     <div id="panel-body"></div>
   </aside>
 
-  <!-- Giao diện chỉ huy trận đánh thời gian thực, tiếp viện Bộ-Biển-Không & ICBM (GĐ3 - GĐ5) -->
+  <!-- Giao diện trận đánh gọn: thanh trạng thái 1 dòng sát mép trên + 3 nút Bộ/Biển/Không + ICBM góc -->
   <div id="battle-hud" class="hidden">
     <div class="battle-top-strip">
-      <div class="battle-badges-col">
-        <span id="battle-phase-badge" class="prep">CHUẨN BỊ</span>
-        <span id="battle-air-badge" class="air-badge none">Bầu trời: Trống</span>
+      <div class="battle-top-left">
+        <span id="battle-capital-hp-text" class="battle-stat-chip">🏛️ Thủ đô: 100%</span>
+        <span id="battle-cp-badge" class="battle-stat-chip">⚡ 0/30</span>
+        <span id="battle-enemy-reserve" class="battle-stat-chip">🔴 Dự bị: 0</span>
       </div>
-      <div class="battle-stats-col">
-        <span id="battle-status-text">Ta: 0 đơn vị • Địch: 0</span>
-        <div class="battle-sub-row">
-          <span id="battle-cp-badge">ĐCH: 0/30</span>
-          <span id="battle-enemy-reserve">Dự bị địch: 0 đơn vị (CC: 1/1)</span>
-        </div>
-      </div>
-      <div class="capital-hp-wrap">
-        <span id="battle-capital-hp-text">Thủ đô địch: 1100 / 1100</span>
-        <div class="capital-hp-track">
-          <div id="battle-capital-hp-fill"></div>
-        </div>
+      <div class="battle-top-right">
+        <button id="btn-battle-pause" class="ctrl-btn battle-top-btn" type="button" title="Tạm dừng">⏸</button>
+        <button id="btn-battle-retreat" class="ctrl-btn battle-top-btn battle-retreat-btn" type="button">Rút lui</button>
       </div>
     </div>
 
-    <!-- Khay chọn quân tiếp viện gọn (hỗ trợ Bộ - Biển - Không theo địa hình) -->
+    <!-- Khay chọn binh chủng theo nhóm (biểu tượng SVG + tên đầy đủ) -->
     <div id="battle-reinforce-tray" class="battle-reinforce-tray hidden"></div>
 
-    <!-- Thanh nút chỉ huy nhanh phía đáy màn hình trận đánh -->
+    <!-- Nút Bắt đầu (chỉ hiện ở giai đoạn xếp quân) -->
+    <button id="btn-battle-start" class="ctrl-btn battle-start-btn" type="button">⚔️ Bắt đầu</button>
+
+    <!-- Đáy màn hình chỉ gồm 3 nút: Bộ, Biển, Không -->
     <div class="battle-bottom-bar">
-      <button id="btn-battle-start" class="ctrl-btn" type="button">Bắt đầu</button>
-      <button id="btn-battle-sel-all" class="ctrl-btn" type="button">Tất cả</button>
-      <button id="btn-battle-sel-inf" class="ctrl-btn" type="button">Bộ binh</button>
-      <button id="btn-battle-sel-armor" class="ctrl-btn" type="button">Cơ giới</button>
-      <button id="btn-battle-sel-support" class="ctrl-btn" type="button">Pháo/PK</button>
-      <button id="btn-battle-sel-air" class="ctrl-btn air-sel-btn" type="button">Không quân</button>
-      <button id="btn-battle-sel-navy" class="ctrl-btn navy-sel-btn" type="button">Hải quân</button>
-      <span class="battle-divider"></span>
-      <button id="btn-reinforce-toggle" class="ctrl-btn reinforce-btn" type="button">+Tiếp viện [0]</button>
-      <button id="btn-battle-icbm" class="ctrl-btn icbm-btn hidden" type="button">☢️ ICBM [2/2]</button>
-      <span class="battle-divider"></span>
-      <button id="btn-battle-retreat" class="ctrl-btn" type="button">Rút lui</button>
+      <button id="btn-cat-ground" class="ctrl-btn battle-cat-btn" type="button">Bộ</button>
+      <button id="btn-cat-sea" class="ctrl-btn battle-cat-btn" type="button">Biển</button>
+      <button id="btn-cat-air" class="ctrl-btn battle-cat-btn" type="button">Không</button>
     </div>
+
+    <!-- 3 chân dung Chỉ huy quân chủng ở cạnh trái (chạm mới mở lệnh) -->
+    <div id="battle-commanders-bar" class="hidden"></div>
+    <div id="battle-commander-menu" class="hidden"></div>
+
+    <!-- Bản đồ nhỏ (Minimap) ở góc dưới trái trong trận Ven Biển 4x -->
+    <div id="battle-minimap-wrap" class="hidden">
+      <canvas id="battle-minimap" width="160" height="100"></canvas>
+    </div>
+
+    <!-- Nhãn FPS & số đơn vị (chỉ hiện ở Chế độ Thử chiến đấu) -->
+    <div id="test-perf-hud" class="hidden">FPS: 60 • Đơn vị: 0 (TEST)</div>
+    <button id="btn-test-debug" class="ctrl-btn hidden" type="button" style="position:fixed;top:max(86px,calc(84px + env(safe-area-inset-top)));left:max(10px,env(safe-area-inset-left));z-index:26;min-height:30px;padding:0 10px;font-size:11px;pointer-events:auto;">👁️ Va chạm &amp; Đường đi</button>
+
+    <!-- Nút ICBM ở góc dưới phải -->
+    <button id="btn-battle-icbm" class="ctrl-btn icbm-btn icbm-corner-btn hidden" type="button">☢️ ICBM</button>
   </div>
 
   <!-- Hộp kết quả sau trận đánh (Tấn công & Phòng thủ phản công) -->
@@ -141,12 +143,24 @@
     </div>
   </div>
 
+  <!-- Hộp Bảng Thu Nhập (chạm thanh tài nguyên để mở) -->
+  <div id="income-overlay" class="hidden">
+    <div class="income-box" role="dialog" aria-modal="true" aria-labelledby="income-title">
+      <div class="settings-header">
+        <h2 id="income-title">📊 Bảng Thu Nhập &amp; Kho</h2>
+        <button id="btn-close-income" class="ctrl-btn close-btn" type="button">✕</button>
+      </div>
+      <div id="income-body" class="income-body"></div>
+    </div>
+  </div>
+
   <!-- Hộp chào mừng & nhận thu nhập ngoại tuyến (tối đa 4 tiếng, hiệu suất 50%) -->
   <div id="offline-reward-overlay" class="hidden">
     <div class="offline-box" role="dialog" aria-modal="true" aria-labelledby="offline-title">
       <h2 id="offline-title">📦 Thu nhập khi ngoại tuyến</h2>
       <p id="offline-duration-text" class="offline-sub"></p>
       <div id="offline-gains-list" class="offline-gains"></div>
+      <div id="offline-completed-list" class="offline-completed hidden"></div>
       <button id="btn-claim-offline" class="ctrl-btn active offline-ok-btn" type="button">Nhận tài nguyên</button>
     </div>
   </div>
@@ -165,6 +179,30 @@
       <div class="update-actions">
         <button id="btn-update-later" class="ctrl-btn" type="button">Để sau</button>
         <button id="btn-update-confirm" class="ctrl-btn active" type="button">Cập nhật</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hộp chọn Chế độ Thử chiến đấu (Tấn công / Phòng thủ) -->
+  <div id="test-mode-overlay" class="hidden">
+    <div class="settings-box" role="dialog" aria-modal="true" aria-labelledby="test-mode-title">
+      <div class="settings-header">
+        <h2 id="test-mode-title">🧪 Thử Chiến Đấu (4 Bản Đồ)</h2>
+        <button id="btn-close-test-mode" class="ctrl-btn close-btn" type="button">✕</button>
+      </div>
+      <div class="settings-body">
+        <p class="settings-note" style="text-align:left;color:#cbd5e1;font-size:12px;">
+          Đủ 18 binh chủng &amp; ICBM cho cả 2 phe. Hoàn toàn tách biệt file lưu: không trừ quân, không thưởng, không đổi chiếm đóng.
+        </p>
+        <label style="font-size:12px;color:#fde68a;font-weight:700;">Chọn bản đồ chiến trường:</label>
+        <select id="select-test-map" style="width:100%;height:38px;border-radius:8px;background:#1e293b;color:#f8fafc;border:1px solid #475569;padding:0 10px;font-size:13px;font-weight:600;">
+          <option value="land" selected>⛰️ Nội Lục 4x (Mông Cổ)</option>
+          <option value="combined">🏙️ Tổng Hợp 4x (Trung Quốc, Mỹ, Úc)</option>
+          <option value="archipelago">🏝️ Quần Đảo 4x (Sri Lanka, Nhật, Cuba, NZ)</option>
+          <option value="coastal">🌊 Ven Biển 4x (Ấn Độ, Pháp, Nga, Brazil...)</option>
+        </select>
+        <button id="btn-test-attack" class="ctrl-btn active" style="width:100%;min-height:42px;font-size:14px;" type="button">⚔️ Thử Tấn Công</button>
+        <button id="btn-test-defense" class="ctrl-btn" style="width:100%;min-height:42px;font-size:14px;border-color:#4ade80;color:#86efac;" type="button">🛡️ Thử Phòng Thủ</button>
       </div>
     </div>
   </div>
@@ -205,6 +243,8 @@
         </div>
 
         <p class="settings-note">Tiến trình được tự động lưu khi chơi và khi thoát game. Đồ họa luôn ở mức Cao.</p>
+
+        <button id="btn-open-test-mode" class="ctrl-btn active" style="width:100%;min-height:38px;font-size:13px;" type="button">🧪 Thử chiến đấu (4 Bản Đồ)</button>
 
         <button id="btn-reset-save" class="ctrl-btn settings-danger-btn" type="button">🗑️ Xóa dữ liệu & Chơi lại từ đầu</button>
       </div>
@@ -256,6 +296,16 @@
   <script src="js/counterattack.js"></script>
   <script src="js/world_map.js"></script>
   <script src="js/battle_fx.js"></script>
+  <script src="js/battle_map_common.js"></script>
+  <script src="js/battle_archipelago_map.js"></script>
+  <script src="js/battle_combined_map.js"></script>
+  <script src="js/battle_inland_map.js"></script>
+  <script src="js/battle_coastal_terrain.js"></script>
+  <script src="js/battle_coastal_props.js"></script>
+  <script src="js/battle_pathfinding.js"></script>
+  <script src="js/battle_minimap.js"></script>
+  <script src="js/battle_test.js"></script>
+  <script src="js/battle_commanders.js"></script>
   <script src="js/battle_map.js"></script>
   <script src="js/battle_units.js"></script>
   <script src="js/battle_icbm.js"></script>
