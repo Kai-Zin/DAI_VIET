@@ -51,9 +51,7 @@ jobs:
             cp icon.png www/icon.png
             cp icon.png assets/icon.png
           fi
-          printf 'window.APP_WEB_VERSION = "%s";
-window.APP_NATIVE_FALLBACK = "%s";
-' "${{ steps.ver.outputs.version }}" "${{ steps.ver.outputs.min_apk }}" > www/js/app_version.js
+          printf 'window.APP_WEB_VERSION = "%s";\nwindow.APP_NATIVE_FALLBACK = "%s";\n' "${{ steps.ver.outputs.version }}" "${{ steps.ver.outputs.min_apk }}" > www/js/app_version.js
 
       - name: Đóng gói phần web thành bundle.zip & tạo version.json
         run: |
@@ -165,5 +163,7 @@ window.APP_NATIVE_FALLBACK = "%s";
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG đã tồn tại, bỏ qua bước tạo mới."
           else
-            gh release create "$TAG" bundle.zip version.json "$APK_PATH"               --title "Phiên bản $TAG"               --notes "Bản cập nhật tự động cho Đại Chiến Lược 3D ($TAG)."
+            gh release create "$TAG" bundle.zip version.json "$APK_PATH" \
+              --title "Phiên bản $TAG" \
+              --notes "Bản cập nhật tự động cho Đại Chiến Lược 3D ($TAG)."
           fi
