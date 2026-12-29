@@ -33,8 +33,8 @@ window.GameBattle = (function () {
   var trayBuiltKey = "";
 
   var DOMAIN_UNITS = {
-    ground: ["infantry", "commando", "engineer", "apc", "tank", "heavy_tank", "howitzer", "spg", "mlrs", "aa_gun"],
-    sea: ["landing_craft", "patrol_boat", "warship", "submarine", "destroyer", "aircraft_carrier"],
+    ground: ["infantry", "commando", "tank", "spg", "aa_gun"],
+    sea: ["landing_craft", "destroyer", "submarine", "aircraft_carrier"],
     air: ["uav", "helicopter", "fighter"]
   };
 
@@ -550,7 +550,12 @@ window.GameBattle = (function () {
 
     if (spawned) {
       reinforcedCounts[unitType] = (reinforcedCounts[unitType] || 0) + 1;
-      playerReinforceCooldown = getReinforceCfg().playerCooldown;
+      var cdBase = getReinforceCfg().playerCooldown;
+      var uDomCd = (window.BattleMap && window.BattleMap.getUnitDomain) ? window.BattleMap.getUnitDomain(unitType) : "ground";
+      if (uDomCd === "air" && window.BattleObjectives && window.BattleObjectives.getAirCooldownMult) {
+        cdBase *= window.BattleObjectives.getAirCooldownMult("player");
+      }
+      playerReinforceCooldown = cdBase;
       noUnitWarningShown = false;
 
       if (window.GameAudio && window.GameAudio.playUnitOrder) {
@@ -575,11 +580,11 @@ window.GameBattle = (function () {
     var sz = zones.sea;
     var az = zones.air || zones.ground;
 
-    var frontTypes = ["heavy_tank", "tank", "apc"];
-    var midTypes = ["commando", "infantry", "engineer"];
-    var backTypes = ["aa_gun", "howitzer", "spg", "mlrs"];
+    var frontTypes = ["tank"];
+    var midTypes = ["commando", "infantry"];
+    var backTypes = ["aa_gun", "spg"];
     var airTypes = ["fighter", "helicopter", "uav"];
-    var navalTypes = ["aircraft_carrier", "destroyer", "warship", "submarine", "patrol_boat", "landing_craft"];
+    var navalTypes = ["aircraft_carrier", "destroyer", "submarine", "landing_craft"];
 
     function collectList(types) {
       var list = [];
@@ -622,11 +627,11 @@ window.GameBattle = (function () {
   }
 
   function spawnEnemyLinesFromForce(force, layout) {
-    var frontEnemy = ["infantry", "commando", "engineer"];
-    var midEnemy = ["apc", "tank", "heavy_tank"];
-    var backEnemy = ["aa_gun", "howitzer", "spg", "mlrs"];
+    var frontEnemy = ["infantry", "commando"];
+    var midEnemy = ["tank"];
+    var backEnemy = ["aa_gun", "spg"];
     var airEnemy = ["uav", "helicopter", "fighter"];
-    var navalEnemy = ["aircraft_carrier", "patrol_boat", "warship", "submarine", "destroyer", "landing_craft"];
+    var navalEnemy = ["aircraft_carrier", "destroyer", "submarine", "landing_craft"];
 
     function spawnEnemyLine(typeList, baseX, colStepX, spacingZ, pad, ignoreObstacles) {
       var unitsToSpawn = [];
@@ -920,6 +925,12 @@ window.GameBattle = (function () {
     if (window.BattleICBM && window.BattleICBM.init) {
       window.BattleICBM.init(world, countryCfg, { isDefense: false });
     }
+    if (window.BattleObjectives && window.BattleObjectives.init) {
+      window.BattleObjectives.init(world, activeTerrain);
+    }
+    if (window.BattleSkills && window.BattleSkills.init) {
+      window.BattleSkills.init(world, { isTestMode: isTestModeBattle, hasSea: activeTerrain !== "land", enemyTier: (activeCountry && activeCountry.tier) || "small" });
+    }
 
     window.BattleUnits.setOnUnitDestroyed(function (u) {
       if (u && u.type === "enemy_base" && window.GameUI) {
@@ -1033,6 +1044,12 @@ window.GameBattle = (function () {
     });
     if (window.BattleICBM && window.BattleICBM.init) {
       window.BattleICBM.init(world, activeCountry, { isDefense: true });
+    }
+    if (window.BattleObjectives && window.BattleObjectives.init) {
+      window.BattleObjectives.init(world, activeTerrain);
+    }
+    if (window.BattleSkills && window.BattleSkills.init) {
+      window.BattleSkills.init(world, { isTestMode: isTestModeBattle, hasSea: activeTerrain !== "land", enemyTier: (activeCountry && activeCountry.tier) || "small" });
     }
     window.BattleUnits.setOnUnitDestroyed(null);
 
@@ -1156,6 +1173,11 @@ window.GameBattle = (function () {
         updateIcbmButtonUI();
         updateBattleHud();
       }
+      return;
+    }
+
+    if (phase === "fighting" && window.BattleSkills && window.BattleSkills.isTargeting && window.BattleSkills.isTargeting()) {
+      if (groundPoint) window.BattleSkills.handleTap(groundPoint);
       return;
     }
 
@@ -1368,9 +1390,28 @@ window.GameBattle = (function () {
       }
     }
 
+    var xpHtml = "";
+    if (!isTestModeBattle && window.GameState && window.GameState.addCommanderXp) {
+      var skCfg = (window.GameConfig && window.GameConfig.BATTLE && window.GameConfig.BATTLE.COMMANDER_SKILLS && window.GameConfig.BATTLE.COMMANDER_SKILLS.BATTLE_XP) || {};
+      var xpGain = skCfg.loss_or_retreat || 25;
+      if (outcome === "victory") {
+        if (battleMode === "defense") xpGain = skCfg.win_defense || 90;
+        else if (activeCountry && activeCountry.tier === "superpower") xpGain = skCfg.win_superpower || 180;
+        else if (activeCountry && activeCountry.tier === "regional") xpGain = skCfg.win_regional || 110;
+        else xpGain = skCfg.win_small || 60;
+      }
+      var domsXp = activeTerrain === "land" ? ["ground", "air"] : ["ground", "sea", "air"];
+      var lvUps = window.GameState.addCommanderXp(domsXp, xpGain);
+      xpHtml = "<p style='color:#fde047;margin:6px 0;'>⭐ Kinh nghiệm Tướng: <b>+" + xpGain + " XP</b>";
+      if (lvUps && lvUps.length > 0) {
+        var nm = { ground: "Lục quân", sea: "Hải quân", air: "Không quân" };
+        xpHtml += " — 🎉 Lên cấp: " + lvUps.map(function (x) { return (nm[x.domain] || x.domain) + " Cấp " + x.level; }).join(", ");
+      }
+      xpHtml += "</p>";
+    }
     var summaryHtml = "";
     summaryHtml += "<p style='margin-bottom:6px;'>" + (battleMode === "defense" ? "Mặt trận phòng thủ: " : "Mục tiêu: ") + "<b>" + targetLabel + "</b></p>";
-    summaryHtml += rewardHtml;
+    summaryHtml += rewardHtml + xpHtml;
     summaryHtml += "<div style='background:rgba(15,23,42,0.65);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:9px;margin-top:8px;font-size:13px;text-align:left;'>";
     summaryHtml += "<p>Quân tham chiến ban đầu: <b>" + totalDeployed + " đơn vị</b></p>";
     if (totalReinforced > 0) {
@@ -1400,6 +1441,8 @@ window.GameBattle = (function () {
     elapsedSec += dt;
 
     window.BattleMap.update(elapsedSec, dt);
+    if (window.BattleObjectives && phase === "fighting") window.BattleObjectives.update(dt, elapsedSec);
+    if (window.BattleSkills && phase === "fighting") window.BattleSkills.update(dt);
     if (window.BattleMinimap) window.BattleMinimap.update();
     if (window.BattleCommanders) window.BattleCommanders.update(dt);
     if (isTestModeBattle && window.BattleTestMode) window.BattleTestMode.updatePerf(dtRealSec);
@@ -1507,6 +1550,8 @@ window.GameBattle = (function () {
     enemyReserve = {};
     if (window.BattleFX) window.BattleFX.clear();
     if (window.BattleICBM) window.BattleICBM.clear();
+    if (window.BattleObjectives) window.BattleObjectives.clear();
+    if (window.BattleSkills) window.BattleSkills.clear();
     if (window.BattleUnits) window.BattleUnits.clear();
     if (window.BattleMinimap) window.BattleMinimap.hide();
     if (window.BattleCommanders) window.BattleCommanders.hide();

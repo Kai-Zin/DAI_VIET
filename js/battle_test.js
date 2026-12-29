@@ -180,11 +180,10 @@ window.BattleTestMode = (function () {
 
   function buildFullArmySelection() {
     return {
-      infantry: 4, commando: 2, engineer: 2,
-      apc: 2, tank: 3, heavy_tank: 2,
-      howitzer: 2, spg: 2, mlrs: 2, aa_gun: 2,
+      infantry: 5, commando: 3,
+      tank: 5, spg: 4, aa_gun: 2,
       uav: 2, helicopter: 2, fighter: 2,
-      landing_craft: 2, patrol_boat: 2, warship: 2, submarine: 2, destroyer: 1, aircraft_carrier: 1, aircraft_carrier: 1
+      landing_craft: 2, destroyer: 3, submarine: 2, aircraft_carrier: 1
     };
   }
 
@@ -209,16 +208,15 @@ window.BattleTestMode = (function () {
       icbmInterceptChance: 0.35,
       enemyPoints: 80,
       enemyForce: {
-        infantry: 6, commando: 3, engineer: 2,
-        apc: 3, tank: 4, heavy_tank: 2,
-        howitzer: 2, spg: 2, mlrs: 2, aa_gun: 3,
+        infantry: 6, commando: 4,
+        tank: 6, spg: 4, aa_gun: 3,
         uav: 2, helicopter: 2, fighter: 2,
-        patrol_boat: 2, warship: 2, submarine: 2, destroyer: 1, aircraft_carrier: 1,
+        destroyer: 3, submarine: 2, aircraft_carrier: 1,
         bunker: 5, at_gun: 4, mine: 10, base: 2
       },
       enemyReserve: {
-        infantry: 6, commando: 2, apc: 2, tank: 3, heavy_tank: 2,
-        mlrs: 1, helicopter: 2, fighter: 2, warship: 1
+        infantry: 6, commando: 2, tank: 4, spg: 2,
+        helicopter: 2, fighter: 2, destroyer: 1
       },
       capitalHp: 3500,
       reward: { money: 0, steel: 0, oil: 0, manpower: 0 }

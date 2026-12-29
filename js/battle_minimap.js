@@ -145,6 +145,19 @@ window.BattleMinimap = (function () {
     var h = canvas.height;
     ctx.drawImage(bgCanvas, 0, 0, w, h);
 
+    // Vẽ các cứ điểm chiếm được (hình vuông viền vàng, màu theo phe giữ)
+    if (window.BattleObjectives && window.BattleObjectives.getAll) {
+      var objs = window.BattleObjectives.getAll();
+      for (var oi = 0; oi < objs.length; oi++) {
+        var op = toPx(objs[oi].x, objs[oi].z, w, h);
+        ctx.fillStyle = objs[oi].owner === "player" ? "#22c55e" : (objs[oi].owner === "enemy" ? "#ef4444" : "#cbd5e1");
+        ctx.fillRect(op.x - 3, op.y - 3, 6, 6);
+        ctx.strokeStyle = "#fef08a";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(op.x - 3, op.y - 3, 6, 6);
+      }
+    }
+
     // Vẽ quân ta (xanh) & địch (đỏ)
     if (window.BattleUnits && window.BattleUnits.getAll) {
       var list = window.BattleUnits.getAll();

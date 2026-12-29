@@ -107,7 +107,8 @@ window.GameUI = (function () {
 
   function getTotalArmyCount() {
     var army = (window.GameState && window.GameState.data && window.GameState.data.army) || {};
-    var keys = Object.keys(army);
+    var unitsCfg = (window.GameConfig && window.GameConfig.UNITS) || {};
+    var keys = Object.keys(unitsCfg);
     var total = 0;
     for (var i = 0; i < keys.length; i++) {
       total += Math.max(0, Math.floor(army[keys[i]] || 0));

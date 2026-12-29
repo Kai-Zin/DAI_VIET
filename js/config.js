@@ -84,22 +84,15 @@ window.GameConfig = {
     UNIT_COST: {
       infantry: 1,
       commando: 2,
-      engineer: 2,
-      apc: 3,
-      howitzer: 3,
-      aa_gun: 3,
       tank: 4,
       spg: 4,
-      heavy_tank: 5,
-      mlrs: 5,
+      aa_gun: 3,
       uav: 2,
       helicopter: 5,
       fighter: 5,
       landing_craft: 3,
-      patrol_boat: 3,
-      warship: 4,
-      submarine: 5,
       destroyer: 6,
+      submarine: 5,
       aircraft_carrier: 10
     }
   },
@@ -129,7 +122,7 @@ window.GameConfig = {
       manpowerPerSecPerLevel: 0.8,
       speedBonusPerLevel: 0.15,
       maxQueue: 5,
-      units: ["infantry", "commando", "engineer"]
+      units: ["infantry", "commando"]
     },
     icbm: {
       id: "icbm",
@@ -158,7 +151,7 @@ window.GameConfig = {
       costMultiplier: 1.68,
       speedBonusPerLevel: 0.15,
       maxQueue: 5,
-      units: ["apc", "tank", "heavy_tank"]
+      units: ["tank"]
     },
     artillery: {
       id: "artillery",
@@ -171,7 +164,7 @@ window.GameConfig = {
       costMultiplier: 1.68,
       speedBonusPerLevel: 0.15,
       maxQueue: 5,
-      units: ["howitzer", "aa_gun", "spg", "mlrs"]
+      units: ["spg", "aa_gun"]
     },
     airfield: {
       id: "airfield",
@@ -205,7 +198,7 @@ window.GameConfig = {
       oilPerSecPerLevel: 0.4,
       speedBonusPerLevel: 0.15,
       maxQueue: 5,
-      units: ["supply_truck", "fuel_tanker"]
+      units: []
     },
     research: {
       id: "research",
@@ -230,7 +223,7 @@ window.GameConfig = {
       costMultiplier: 1.72,
       speedBonusPerLevel: 0.15,
       maxQueue: 5,
-      units: ["landing_craft", "patrol_boat", "warship", "submarine", "destroyer", "aircraft_carrier", "aircraft_carrier"]
+      units: ["landing_craft", "destroyer", "submarine", "aircraft_carrier"]
     }
   },
 
@@ -280,24 +273,17 @@ window.GameConfig = {
   UNITS: {
     infantry: {
       id: "infantry", name: "Bộ binh", shortName: "BB",
-      description: "Lực lượng nòng cốt, chi phí thấp, huấn luyện nhanh.",
+      description: "Lực lượng nòng cốt chiếm cứ điểm, khắc chế Đặc công; yếu trước Xe tăng và Pháo.",
       building: "barracks", reqLevel: 1, trainTime: 6, dispatchKind: "squad", dispatchZone: "barracks",
       cost: { money: 60, steel: 0, oil: 0, manpower: 10 },
-      stats: { hp: 130, attack: 12, defense: 5, speed: 3.5, range: 4 }
+      stats: { hp: 140, attack: 15, defense: 5, speed: 4.2, range: 15 }
     },
     commando: {
       id: "commando", name: "Đặc công", shortName: "ĐC",
-      description: "Lực lượng tinh nhuệ, cơ động cao, rất mạnh trước lô cốt, pháo và công sự.",
+      description: "Lực lượng tinh nhuệ kiêm phát hiện & gỡ mìn, rất mạnh trước Pháo, Lô cốt, Radar; yếu trước Bộ binh và Trực thăng.",
       building: "barracks", reqLevel: 2, trainTime: 10, dispatchKind: "squad", dispatchZone: "barracks",
-      cost: { money: 120, steel: 15, oil: 5, manpower: 12 },
-      stats: { hp: 165, attack: 24, defense: 9, speed: 4.6, range: 5 }
-    },
-    engineer: {
-      id: "engineer", name: "Công binh", shortName: "CB",
-      description: "Tự phát hiện & gỡ mìn địch, đồng thời sửa chữa xe cơ giới phe ta trong trận.",
-      building: "barracks", reqLevel: 3, trainTime: 12, dispatchKind: "truck", dispatchZone: "barracks",
-      cost: { money: 120, steel: 35, oil: 10, manpower: 10 },
-      stats: { hp: 155, attack: 14, defense: 12, speed: 3.8, range: 4 }
+      cost: { money: 130, steel: 25, oil: 10, manpower: 12 },
+      stats: { hp: 175, attack: 26, defense: 10, speed: 5.4, range: 14 }
     },
     icbm_missile: {
       id: "icbm_missile", name: "Tên lửa ICBM", shortName: "ICBM",
@@ -306,131 +292,75 @@ window.GameConfig = {
       cost: { money: 1500, steel: 600, oil: 350, manpower: 25 },
       stats: { hp: 300, attack: 500, defense: 20, speed: 0, range: 999 }
     },
-    apc: {
-      id: "apc", name: "Thiết giáp", shortName: "TG",
-      description: "Xe thiết giáp 8 bánh cơ động cao, pháo tự động diệt bộ binh và đặc công rất tốt.",
-      building: "armor", reqLevel: 1, trainTime: 14, dispatchKind: "apc", dispatchZone: "armor",
-      cost: { money: 220, steel: 90, oil: 35, manpower: 8 },
-      stats: { hp: 320, attack: 22, defense: 18, speed: 4.8, range: 5 }
-    },
     tank: {
-      id: "tank", name: "Xe tăng chủ lực", shortName: "Tăng",
-      description: "Hỏa lực pháo mạnh, giáp dày, mạnh trước bộ binh nhưng yếu trước công sự chống tăng.",
-      building: "armor", reqLevel: 2, trainTime: 22, dispatchKind: "tank", dispatchZone: "armor",
+      id: "tank", name: "Xe tăng", shortName: "Tăng",
+      description: "Thiết giáp nòng cốt giáp dày, khắc chế Bộ binh và Phòng không; sợ Trực thăng và Mìn.",
+      building: "armor", reqLevel: 1, trainTime: 20, dispatchKind: "tank", dispatchZone: "armor",
       cost: { money: 380, steel: 180, oil: 65, manpower: 10 },
-      stats: { hp: 500, attack: 52, defense: 34, speed: 3.6, range: 6 }
+      stats: { hp: 560, attack: 68, defense: 38, speed: 3.6, range: 22 }
     },
-    heavy_tank: {
-      id: "heavy_tank", name: "Xe tăng hạng nặng", shortName: "T.Nặng",
-      description: "Giáp siêu dày và pháo xuyên giáp cỡ lớn, chuyên đột phá phòng tuyến kiên cố.",
-      building: "armor", reqLevel: 4, trainTime: 28, dispatchKind: "tank", dispatchZone: "armor",
-      cost: { money: 620, steel: 310, oil: 110, manpower: 12 },
-      stats: { hp: 860, attack: 95, defense: 58, speed: 2.9, range: 7 }
-    },
-    howitzer: {
-      id: "howitzer", name: "Pháo mặt đất", shortName: "Pháo",
-      description: "Lựu pháo tầm xa bắn gián tiếp, nổ lan mạnh; yếu khi bị địch áp sát.",
-      building: "artillery", reqLevel: 1, trainTime: 14, dispatchKind: "truck", dispatchZone: "artillery",
-      cost: { money: 200, steel: 95, oil: 25, manpower: 10 },
-      stats: { hp: 190, attack: 48, defense: 8, speed: 2.4, range: 11 }
+    spg: {
+      id: "spg", name: "Pháo", shortName: "Pháo",
+      description: "Pháo cơ động tầm xa nổ lan mạnh diệt Lô cốt và đám đông; yếu khi bị Đặc công áp sát hoặc Tiêm kích.",
+      building: "artillery", reqLevel: 1, trainTime: 22, dispatchKind: "spg", dispatchZone: "artillery",
+      cost: { money: 420, steel: 200, oil: 75, manpower: 12 },
+      stats: { hp: 300, attack: 95, defense: 18, speed: 3.2, range: 43 }
     },
     aa_gun: {
       id: "aa_gun", name: "Phòng không", shortName: "PK",
-      description: "Pháo phòng không nòng đôi ưu tiên bắn hạ UAV, trực thăng và tiêm kích địch.",
+      description: "Pháo phòng không chuyên bắn hạ máy bay và đánh chặn rocket; yếu trước Xe tăng và Pháo.",
       building: "artillery", reqLevel: 2, trainTime: 18, dispatchKind: "apc", dispatchZone: "artillery",
-      cost: { money: 240, steel: 130, oil: 45, manpower: 10 },
-      stats: { hp: 235, attack: 52, defense: 14, speed: 3.4, range: 10 }
-    },
-    spg: {
-      id: "spg", name: "Pháo tự hành", shortName: "PTH",
-      description: "Pháo nòng dài bánh xích cơ động, tầm bắn rất xa và sát thương lan mạnh; yếu khi áp sát.",
-      building: "artillery", reqLevel: 3, trainTime: 24, dispatchKind: "spg", dispatchZone: "artillery",
-      cost: { money: 440, steel: 210, oil: 80, manpower: 12 },
-      stats: { hp: 340, attack: 78, defense: 22, speed: 3.3, range: 13 }
-    },
-    mlrs: {
-      id: "mlrs", name: "Tên lửa phóng loạt", shortName: "MLRS",
-      description: "Giàn rocket phóng loạt 4 quả hủy diệt diện rộng tầm siêu xa; yếu khi bị áp sát.",
-      building: "artillery", reqLevel: 4, trainTime: 30, dispatchKind: "mlrs", dispatchZone: "artillery",
-      cost: { money: 620, steel: 280, oil: 120, manpower: 12 },
-      stats: { hp: 280, attack: 92, defense: 16, speed: 3.8, range: 15 }
+      cost: { money: 250, steel: 130, oil: 45, manpower: 10 },
+      stats: { hp: 250, attack: 18, defense: 14, speed: 3.5, range: 33 }
     },
     uav: {
       id: "uav", name: "UAV", shortName: "UAV",
-      description: "Trinh sát địch trước trận (mở khóa bắn ICBM), bay qua mọi địa hình, soi mìn và phóng tên lửa nhẹ.",
+      description: "Trinh sát địch trước trận (mở khóa ICBM), soi mìn và chỉ điểm tăng sát thương/tầm cho Pháo; sợ Phòng không và Tiêm kích.",
       building: "airfield", reqLevel: 1, trainTime: 10, dispatchKind: "plane", dispatchZone: "airfield",
       cost: { money: 150, steel: 70, oil: 30, manpower: 4 },
-      stats: { hp: 125, attack: 32, defense: 6, speed: 7.2, range: 8 }
+      stats: { hp: 130, attack: 24, defense: 6, speed: 9.2, range: 24 }
     },
     helicopter: {
-      id: "helicopter", name: "Trực thăng vũ trang", shortName: "TT",
-      description: "Bay vượt địa hình, bắn loạt rocket không đối đất diệt xe tăng & cơ giới cực mạnh.",
+      id: "helicopter", name: "Trực thăng", shortName: "TT",
+      description: "Bay vượt địa hình, săn Xe tăng và Tàu ngầm cực mạnh; sợ Phòng không và Tiêm kích.",
       building: "airfield", reqLevel: 2, trainTime: 22, dispatchKind: "helicopter", dispatchZone: "airfield",
       cost: { money: 420, steel: 160, oil: 95, manpower: 8 },
-      stats: { hp: 360, attack: 68, defense: 16, speed: 6.5, range: 7 }
+      stats: { hp: 370, attack: 72, defense: 16, speed: 7.4, range: 23 }
     },
     fighter: {
       id: "fighter", name: "Tiêm kích", shortName: "TK",
-      description: "Siêu thanh chiếm ưu thế bầu trời, bắn hạ máy bay địch và ném bom phá công sự.",
+      description: "Chiếm ưu thế bầu trời, diệt máy bay và Pháo địch; sợ Phòng không và Khu trục hạm.",
       building: "airfield", reqLevel: 4, trainTime: 34, dispatchKind: "plane", dispatchZone: "airfield",
       cost: { money: 780, steel: 320, oil: 180, manpower: 10 },
-      stats: { hp: 420, attack: 98, defense: 22, speed: 10.5, range: 10 }
-    },
-    supply_truck: {
-      id: "supply_truck", name: "Xe tải hậu cần", shortName: "Tải",
-      description: "Vận chuyển đạn dược, lương thực và vật tư sửa chữa tiếp tế cho chiến trường.",
-      building: "logistics", reqLevel: 1, trainTime: 10, dispatchKind: "truck", dispatchZone: "logistics",
-      cost: { money: 110, steel: 40, oil: 15, manpower: 4 },
-      stats: { hp: 150, attack: 4, defense: 8, speed: 5.0, range: 2 }
-    },
-    fuel_tanker: {
-      id: "fuel_tanker", name: "Xe bồn nhiên liệu", shortName: "Bồn",
-      description: "Chuyên chở nhiên liệu cơ giới và xăng hàng không, đảm bảo hành quân đường dài.",
-      building: "logistics", reqLevel: 2, trainTime: 14, dispatchKind: "fuel", dispatchZone: "logistics",
-      cost: { money: 170, steel: 65, oil: 35, manpower: 4 },
-      stats: { hp: 165, attack: 0, defense: 7, speed: 4.6, range: 2 }
+      stats: { hp: 430, attack: 98, defense: 22, speed: 12.2, range: 28 }
     },
     landing_craft: {
       id: "landing_craft", name: "Tàu đổ bộ", shortName: "Đổ bộ",
-      description: "Chở theo 2 Bộ binh + 1 Xe tăng vượt biển, cập bờ tự động đổ quân lên đất địch.",
+      description: "Chở theo 2 Bộ binh + 1 Xe tăng vượt biển, cập bờ tự động đổ quân; yếu trước mọi tàu chiến.",
       building: "port", reqLevel: 1, trainTime: 20, dispatchKind: "naval", dispatchZone: "port",
       cost: { money: 340, steel: 160, oil: 70, manpower: 16 },
-      stats: { hp: 380, attack: 20, defense: 18, speed: 5.0, range: 6 }
-    },
-    patrol_boat: {
-      id: "patrol_boat", name: "Tàu tuần tra", shortName: "Tuần",
-      description: "Tàu cao tốc cơ động bảo vệ vùng biển ven bờ, săn tàu ngầm và yểm trợ đổ bộ.",
-      building: "port", reqLevel: 1, trainTime: 14, dispatchKind: "naval", dispatchZone: "port",
-      cost: { money: 220, steel: 100, oil: 45, manpower: 8 },
-      stats: { hp: 310, attack: 26, defense: 14, speed: 6.4, range: 7 }
-    },
-    warship: {
-      id: "warship", name: "Tàu chiến hộ vệ", shortName: "Hộ vệ",
-      description: "Tàu hộ vệ trang bị pháo hạm tầm xa bắn hỗ trợ vào bờ và phòng không hạm đội.",
-      building: "port", reqLevel: 2, trainTime: 26, dispatchKind: "naval", dispatchZone: "port",
-      cost: { money: 480, steel: 240, oil: 110, manpower: 14 },
-      stats: { hp: 620, attack: 74, defense: 32, speed: 5.2, range: 10 }
-    },
-    submarine: {
-      id: "submarine", name: "Tàu ngầm", shortName: "Ngầm",
-      description: "Tàu ngầm ẩn mình dưới mặt nước, phóng ngư lôi uy lực cực mạnh diệt tàu chiến địch.",
-      building: "port", reqLevel: 3, trainTime: 34, dispatchKind: "naval", dispatchZone: "port",
-      cost: { money: 740, steel: 340, oil: 160, manpower: 14 },
-      stats: { hp: 500, attack: 106, defense: 24, speed: 4.8, range: 9 }
+      stats: { hp: 400, attack: 18, defense: 18, speed: 5.4, range: 18 }
     },
     destroyer: {
       id: "destroyer", name: "Khu trục hạm", shortName: "K.Trục",
-      description: "Chiến hạm cỡ lớn bắn pháo hạm siêu xa vào bờ và lưới lửa phòng không cực mạnh.",
-      building: "port", reqLevel: 4, trainTime: 44, dispatchKind: "naval", dispatchZone: "port",
-      cost: { money: 1120, steel: 520, oil: 240, manpower: 20 },
-      stats: { hp: 1050, attack: 112, defense: 50, speed: 4.5, range: 13 }
+      description: "Chiến hạm đa năng bắn pháo hạm phá công sự ven bờ và phòng không mạnh; sợ Tàu ngầm.",
+      building: "port", reqLevel: 2, trainTime: 34, dispatchKind: "naval", dispatchZone: "port",
+      cost: { money: 920, steel: 440, oil: 200, manpower: 18 },
+      stats: { hp: 980, attack: 82, defense: 45, speed: 4.5, range: 42 }
+    },
+    submarine: {
+      id: "submarine", name: "Tàu ngầm", shortName: "Ngầm",
+      description: "Tàu ngầm ẩn mình phóng ngư lôi uy lực diệt Khu trục hạm và Tàu sân bay; sợ Trực thăng.",
+      building: "port", reqLevel: 3, trainTime: 34, dispatchKind: "naval", dispatchZone: "port",
+      cost: { money: 740, steel: 340, oil: 160, manpower: 14 },
+      stats: { hp: 520, attack: 125, defense: 24, speed: 4.6, range: 32 }
     },
     aircraft_carrier: {
       id: "aircraft_carrier", name: "Tàu sân bay", shortName: "TSB",
-      description: "Soái hạm cỡ lớn (tối đa 2 chiếc), chỉ đi vùng nước sâu, mang 4 máy bay cất/hạ cánh trên boong; yếu khi bị áp sát.",
+      description: "Soái hạm cỡ lớn (tối đa 2 chiếc), chỉ đi vùng nước sâu, mang 4 máy bay hỗ trợ từ xa; sợ Tàu ngầm.",
       building: "port", reqLevel: 5, trainTime: 90, maxCount: 2, dispatchKind: "naval", dispatchZone: "port",
       cost: { money: 3200, steel: 1600, oil: 900, manpower: 60 },
-      stats: { hp: 1800, attack: 22, defense: 48, speed: 2.8, range: 10 }
+      stats: { hp: 1800, attack: 22, defense: 48, speed: 2.8, range: 28 }
     }
   },
 
@@ -438,21 +368,76 @@ window.GameConfig = {
 
   BATTLE: {
     ALLOWED_UNITS: [
-      "infantry", "commando", "engineer",
-      "apc", "tank", "heavy_tank",
-      "howitzer", "spg", "mlrs", "aa_gun",
+      "infantry", "commando",
+      "tank", "spg", "aa_gun",
       "uav", "helicopter", "fighter",
-      "landing_craft", "patrol_boat", "warship", "submarine", "destroyer", "aircraft_carrier"
+      "landing_craft", "destroyer", "submarine", "aircraft_carrier"
     ],
     UNIT_GROUPS: {
-      infantry_group: { label: "Bộ binh", units: ["infantry", "commando", "engineer"] },
-      armor_group: { label: "Cơ giới", units: ["apc", "tank", "heavy_tank"] },
-      support_group: { label: "Pháo/PK", units: ["howitzer", "spg", "mlrs", "aa_gun"] },
+      infantry_group: { label: "Bộ binh", units: ["infantry", "commando"] },
+      armor_group: { label: "Thiết giáp & Pháo", units: ["tank", "spg", "aa_gun"] },
       air_group: { label: "Không quân", units: ["uav", "helicopter", "fighter"] },
-      navy_group: { label: "Hải quân", units: ["landing_craft", "patrol_boat", "warship", "submarine", "destroyer", "aircraft_carrier", "aircraft_carrier"] }
+      navy_group: { label: "Hải quân", units: ["landing_craft", "destroyer", "submarine", "aircraft_carrier"] }
     },
     UAV_RECON: { OIL_COST: 15, ESTIMATE_SPREAD: 0.22 },
+    CAPTURE_POINTS: {
+      CAPTURE_TIME_SEC: 10.0,
+      CAPTURE_RADIUS: 14.0,
+      DEPLOY_RADIUS: 18.0,
+      AIRFIELD_COOLDOWN_MULT: 0.5,
+      OIL_SKILL_COOLDOWN_MULT: 0.65,
+      BY_TERRAIN: {
+        coastal: [
+          { id: "c_port", name: "Cảng Thị Trấn", kind: "port", x: -12, z: -16, seaSpawn: { x: -72, z: -16 } },
+          { id: "c_bridge", name: "Đầu Cầu Giữa", kind: "bridgehead", x: 34, z: 4 },
+          { id: "c_air", name: "Sân Bay Bắc", kind: "airfield", x: 46, z: -68 },
+          { id: "c_radar", name: "Trạm Radar Đông", kind: "radar", x: 104, z: 16 },
+          { id: "c_oil", name: "Kho Dầu Nam", kind: "oil_depot", x: 76, z: 72 }
+        ],
+        archipelago: [
+          { id: "a_center", name: "Đầu Cầu Đảo Giữa", kind: "bridgehead", x: 0, z: 0 },
+          { id: "a_port", name: "Cảng Đảo Bắc", kind: "port", x: -124, z: -68, seaSpawn: { x: -82, z: -88 } },
+          { id: "a_air", name: "Sân Bay Đảo Nam", kind: "airfield", x: 126, z: 70 },
+          { id: "a_radar", name: "Trạm Radar Trung Tâm", kind: "radar", x: 18, z: -12 }
+        ],
+        combined: [
+          { id: "cb_port", name: "Cảng Thành Phố", kind: "port", x: -56, z: 12, seaSpawn: { x: -144, z: 12 } },
+          { id: "cb_bridge", name: "Đầu Cầu Sông", kind: "bridgehead", x: 18, z: -18 },
+          { id: "cb_air", name: "Sân Bay Nam", kind: "airfield", x: 56, z: 66 },
+          { id: "cb_radar", name: "Trạm Radar Đồi", kind: "radar", x: 92, z: 16 },
+          { id: "cb_oil", name: "Kho Dầu Đông", kind: "oil_depot", x: 124, z: 54 }
+        ],
+        land: [
+          { id: "l_town", name: "Thị Trấn Trung Tâm", kind: "town", x: -46, z: -4 },
+          { id: "l_bridge", name: "Đầu Cầu Sông", kind: "bridgehead", x: 12, z: 20 },
+          { id: "l_air", name: "Sân Bay Tây Nam", kind: "airfield", x: -116, z: 68 },
+          { id: "l_radar", name: "Trạm Radar Bắc", kind: "radar", x: 96, z: -54 },
+          { id: "l_oil", name: "Kho Dầu Nam", kind: "oil_depot", x: 96, z: 56 }
+        ]
+      }
+    },
     AIR_SUPERIORITY: { GROUND_DAMAGE_BONUS: 0.20, DOMINANCE_RATIO: 1.5 },
+    COMMANDER_SKILLS: {
+      WARNING_SEC: 3.0,
+      LEVEL_XP: [0, 100, 250, 450, 700],
+      LEVEL_POWER_MULT: [1.0, 1.1, 1.2, 1.3, 1.45],
+      LEVEL_CD_MULT: [1.0, 0.95, 0.9, 0.85, 0.8],
+      BATTLE_XP: {
+        win_small: 60,
+        win_regional: 110,
+        win_superpower: 180,
+        win_defense: 90,
+        loss_or_retreat: 25
+      },
+      SKILLS: {
+        smoke_screen: { id: "smoke_screen", domain: "ground", reqLevel: 1, name: "💨 Màn khói", cooldown: 60, radius: 18.0, duration: 8.0, missChance: 0.65 },
+        field_repair: { id: "field_repair", domain: "ground", reqLevel: 3, name: "🩹 Sửa chữa & Cấp cứu", cooldown: 75, radius: 18.0, healRatio: 0.45 },
+        naval_barrage: { id: "naval_barrage", domain: "sea", reqLevel: 1, name: "🚢 Pháo kích biển", cooldown: 70, radius: 16.0, shots: 6, damage: 140, splash: 5.5 },
+        sea_mines: { id: "sea_mines", domain: "sea", reqLevel: 3, name: "💣 Thủy lôi", cooldown: 80, radius: 15.0, count: 5, damage: 260 },
+        airstrike_run: { id: "airstrike_run", domain: "air", reqLevel: 1, name: "✈️ Không kích dải", cooldown: 75, radius: 16.0, stripLength: 34.0, shots: 5, damage: 135, splash: 6.0 },
+        paratroopers: { id: "paratroopers", domain: "air", reqLevel: 3, name: "🪂 Thả lính dù", cooldown: 90, radius: 12.0 }
+      }
+    },
     MAP_WIDTH: 120,
     MAP_HEIGHT: 74,
 
@@ -658,28 +643,21 @@ window.GameConfig = {
       { x: 8, z: 18, rx: 3.5, rz: 2.8, kind: "hill" }
     ],
     UNIT_COMBAT: {
-      infantry: { category: "infantry", hp: 130, damage: 14, fireRate: 0.95, range: 15.0, aggroRange: 26.0, speed: 4.2, radius: 1.55, projectileType: "bullet", projectileSpeed: 42.0, splashRadius: 0, soldiersPerSquad: 4, vsMult: { tank: 0.5, fort: 0.65, naval: 0.45 } },
-      commando: { category: "infantry", hp: 165, damage: 24, fireRate: 0.85, range: 14.0, aggroRange: 28.0, speed: 5.4, radius: 1.55, projectileType: "commando_burst", projectileSpeed: 46.0, splashRadius: 1.4, soldiersPerSquad: 4, vsMult: { fort: 1.85, artillery: 1.9, tank: 0.85 } },
-      engineer: { category: "infantry", hp: 155, damage: 11, fireRate: 1.1, range: 12.5, aggroRange: 22.0, speed: 4.3, radius: 1.55, projectileType: "bullet", projectileSpeed: 40.0, splashRadius: 0, soldiersPerSquad: 4, canDefuseMine: true, mineDetectRange: 13.5, mineDefuseRange: 7.5, mineDefuseRate: 1.2, canRepair: true, repairRange: 9.0, repairAmount: 32, repairCooldown: 1.15, vsMult: { tank: 0.55, fort: 0.9 } },
-      apc: { category: "vehicle", isVehicle: true, hp: 320, damage: 17, fireRate: 0.65, range: 18.0, aggroRange: 28.0, speed: 5.2, radius: 2.25, projectileType: "autocannon", projectileSpeed: 48.0, splashRadius: 0.8, vsMult: { infantry: 1.5, tank: 0.6, fort: 0.8 } },
-      tank: { category: "tank", isVehicle: true, hp: 500, damage: 64, fireRate: 2.35, range: 21.5, aggroRange: 30.0, speed: 3.5, radius: 2.45, projectileType: "shell", projectileSpeed: 28.0, arcHeight: 3.2, splashRadius: 3.2, vsMult: { infantry: 1.45, vehicle: 1.2, fort: 1.1 } },
-      heavy_tank: { category: "tank", isVehicle: true, hp: 860, damage: 108, fireRate: 2.75, range: 23.0, aggroRange: 31.0, speed: 2.75, radius: 2.75, projectileType: "heavy_shell", projectileSpeed: 34.0, arcHeight: 2.1, splashRadius: 3.8, vsMult: { infantry: 1.4, tank: 1.25, fort: 1.3 } },
-      howitzer: { category: "artillery", isVehicle: true, hp: 190, damage: 78, fireRate: 3.3, range: 38.0, aggroRange: 42.0, closeRangeThreshold: 11.5, closeRangeDamageMult: 0.45, closeRangeTakenMult: 1.55, speed: 2.2, radius: 2.2, projectileType: "artillery_shell", projectileSpeed: 24.0, arcHeight: 8.5, splashRadius: 5.2, vsMult: { infantry: 1.35, fort: 1.3, tank: 0.9, naval: 1.15 } },
-      spg: { category: "artillery", isVehicle: true, hp: 310, damage: 102, fireRate: 3.0, range: 43.0, aggroRange: 46.0, closeRangeThreshold: 12.0, closeRangeDamageMult: 0.5, closeRangeTakenMult: 1.45, speed: 3.2, radius: 2.55, projectileType: "artillery_shell", projectileSpeed: 26.0, arcHeight: 9.2, splashRadius: 5.8, vsMult: { infantry: 1.35, fort: 1.4, tank: 1.05, naval: 1.2 } },
-      mlrs: { category: "artillery", isVehicle: true, hp: 250, damage: 36, salvoCount: 4, salvoDelay: 0.14, fireRate: 5.0, range: 46.0, aggroRange: 48.0, closeRangeThreshold: 13.0, closeRangeDamageMult: 0.4, closeRangeTakenMult: 1.6, speed: 3.6, radius: 2.55, projectileType: "rocket", projectileSpeed: 30.0, arcHeight: 7.5, splashRadius: 4.8, vsMult: { infantry: 1.45, vehicle: 1.25, fort: 1.25 } },
-      aa_gun: { category: "vehicle", isVehicle: true, canTargetAir: true, prioritizeAir: true, hp: 235, damage: 14, fireRate: 0.52, range: 32.0, aggroRange: 38.0, speed: 3.5, radius: 2.25, projectileType: "aa_burst", projectileSpeed: 64.0, splashRadius: 0.8, vsMult: { air: 3.4, infantry: 1.0, tank: 0.35, fort: 0.4 } },
-      uav: { category: "air", isAir: true, flyHeight: 9.2, canTargetAir: false, canDetectMine: true, mineDetectRange: 18.0, hp: 125, damage: 26, fireRate: 1.55, range: 24.0, aggroRange: 36.0, speed: 9.2, radius: 1.7, projectileType: "air_rocket", projectileSpeed: 42.0, arcHeight: 0, splashRadius: 2.4, vsMult: { artillery: 1.45, infantry: 1.25, fort: 1.1 } },
-      helicopter: { category: "air", isAir: true, flyHeight: 7.4, canTargetAir: true, hp: 360, damage: 34, salvoCount: 2, salvoDelay: 0.16, fireRate: 2.0, range: 23.0, aggroRange: 36.0, speed: 7.4, radius: 2.25, projectileType: "air_rocket", projectileSpeed: 45.0, arcHeight: 0, splashRadius: 2.9, vsMult: { tank: 1.65, vehicle: 1.45, infantry: 1.35, naval: 1.25, air: 0.85 } },
-      fighter: { category: "air", isAir: true, flyHeight: 12.2, canTargetAir: true, prioritizeAir: true, hp: 420, damage: 98, fireRate: 3.1, range: 28.0, aggroRange: 48.0, speed: 12.2, radius: 2.5, projectileType: "air_bomb", projectileSpeed: 30.0, arcHeight: 0, splashRadius: 5.5, vsMult: { air: 1.85, fort: 1.55, artillery: 1.5, tank: 1.35, naval: 1.35 } },
-      landing_craft: { category: "naval", isNaval: true, isTransport: true, cargoUnits: ["infantry", "infantry", "tank"], hp: 380, damage: 18, fireRate: 1.0, range: 18.0, aggroRange: 26.0, speed: 5.4, radius: 2.6, projectileType: "autocannon", projectileSpeed: 46.0, splashRadius: 0.8, vsMult: { infantry: 1.2, fort: 0.7 } },
-      patrol_boat: { category: "naval", isNaval: true, canTargetAir: true, hp: 310, damage: 21, fireRate: 0.72, range: 25.0, aggroRange: 36.0, speed: 6.8, radius: 2.2, projectileType: "autocannon", projectileSpeed: 52.0, splashRadius: 1.0, vsMult: { naval: 1.35, infantry: 1.35, air: 1.25 } },
-      warship: { category: "naval", isNaval: true, canTargetAir: true, hp: 620, damage: 78, fireRate: 2.2, range: 36.0, aggroRange: 44.0, speed: 4.8, radius: 2.9, projectileType: "naval_shell", projectileSpeed: 32.0, arcHeight: 6.0, splashRadius: 4.2, vsMult: { fort: 1.4, infantry: 1.3, tank: 1.15, naval: 1.25, air: 1.4 } },
-      submarine: { category: "naval", isNaval: true, isSubmarine: true, hp: 500, damage: 120, fireRate: 2.8, range: 32.0, aggroRange: 42.0, speed: 4.6, radius: 2.5, projectileType: "torpedo", projectileSpeed: 24.0, arcHeight: 0, splashRadius: 3.4, vsMult: { naval: 2.1, fort: 1.2, tank: 0.85 } },
-      destroyer: { category: "naval", isNaval: true, canTargetAir: true, prioritizeAir: false, hp: 1050, damage: 82, salvoCount: 2, salvoDelay: 0.22, fireRate: 3.1, range: 44.0, aggroRange: 50.0, speed: 4.2, radius: 3.4, projectileType: "naval_shell", projectileSpeed: 34.0, arcHeight: 7.4, splashRadius: 5.2, vsMult: { fort: 1.6, naval: 1.45, tank: 1.3, infantry: 1.35, air: 1.85 } },
-      aircraft_carrier: { category: "naval", isNaval: true, isCarrier: true, deepWaterOnly: true, canTargetAir: true, prioritizeAir: true, hp: 1800, damage: 22, fireRate: 1.4, range: 28.0, aggroRange: 44.0, closeRangeThreshold: 14.0, closeRangeTakenMult: 1.5, speed: 2.8, radius: 5.4, projectileType: "aa_burst", projectileSpeed: 60.0, splashRadius: 0.8, maxAircraft: 4, launchInterval: 4.0, vsMult: { air: 2.2, naval: 0.55, fort: 0.4 } },
-      bunker: { category: "fort", hp: 360, damage: 24, fireRate: 1.15, range: 21.0, aggroRange: 23.0, speed: 0, radius: 2.8, projectileType: "bullet", projectileSpeed: 44.0, splashRadius: 0, vsMult: { infantry: 1.2, tank: 0.6 } },
-      at_gun: { category: "fort", hp: 320, damage: 74, fireRate: 2.0, range: 26.0, aggroRange: 28.0, speed: 0, radius: 2.6, projectileType: "heavy_shell", projectileSpeed: 42.0, arcHeight: 1.2, splashRadius: 1.4, vsMult: { tank: 2.05, vehicle: 1.55, naval: 1.35, infantry: 0.45 } },
-      mine: { category: "mine", hp: 10, damage: 175, triggerRadius: 2.7, splashRadius: 4.5, radius: 1.2, vsMult: { tank: 1.55, vehicle: 1.35, infantry: 0.65 } },
+      infantry: { category: "infantry", hp: 140, damage: 15, fireRate: 0.95, range: 15.0, aggroRange: 26.0, speed: 4.2, radius: 1.55, projectileType: "bullet", projectileSpeed: 42.0, splashRadius: 0, soldiersPerSquad: 4, vsMult: { commando: 1.65, tank: 0.45, fort: 0.65, naval: 0.45 } },
+      commando: { category: "commando", hp: 175, damage: 26, fireRate: 0.85, range: 14.0, aggroRange: 28.0, speed: 5.4, radius: 1.55, projectileType: "commando_burst", projectileSpeed: 46.0, splashRadius: 1.4, soldiersPerSquad: 4, canDefuseMine: true, mineDetectRange: 13.5, mineDefuseRange: 7.5, mineDefuseRate: 1.2, vsMult: { fort: 1.9, artillery: 2.0, infantry: 0.65, tank: 0.85 } },
+      tank: { category: "tank", isVehicle: true, hp: 560, damage: 68, fireRate: 2.25, range: 22.0, aggroRange: 30.0, speed: 3.6, radius: 2.45, projectileType: "shell", projectileSpeed: 29.0, arcHeight: 3.0, splashRadius: 3.2, vsMult: { infantry: 1.65, commando: 1.35, aa: 1.65, fort: 1.15 } },
+      spg: { category: "artillery", isVehicle: true, hp: 300, damage: 95, fireRate: 3.0, range: 43.0, aggroRange: 46.0, closeRangeThreshold: 12.0, closeRangeDamageMult: 0.45, closeRangeTakenMult: 1.6, speed: 3.2, radius: 2.55, projectileType: "artillery_shell", projectileSpeed: 26.0, arcHeight: 9.0, splashRadius: 5.5, vsMult: { fort: 1.5, infantry: 1.5, commando: 1.15, tank: 0.95, naval: 1.15 } },
+      aa_gun: { category: "aa", isVehicle: true, canTargetAir: true, prioritizeAir: true, hp: 250, damage: 18, fireRate: 0.52, range: 33.0, aggroRange: 38.0, speed: 3.5, radius: 2.25, projectileType: "aa_burst", projectileSpeed: 64.0, splashRadius: 0.8, vsMult: { air: 3.4, infantry: 0.9, tank: 0.35, artillery: 0.4, fort: 0.4 } },
+      uav: { category: "air", isAir: true, flyHeight: 9.2, canTargetAir: false, canDetectMine: true, mineDetectRange: 18.0, canSpotForArtillery: true, spotRange: 26.0, hp: 130, damage: 24, fireRate: 1.55, range: 24.0, aggroRange: 36.0, speed: 9.2, radius: 1.7, projectileType: "air_rocket", projectileSpeed: 42.0, arcHeight: 0, splashRadius: 2.4, vsMult: { artillery: 1.35, infantry: 1.2, fort: 1.1 } },
+      helicopter: { category: "air", isAir: true, flyHeight: 7.4, canTargetAir: true, hp: 370, damage: 36, salvoCount: 2, salvoDelay: 0.16, fireRate: 2.0, range: 23.0, aggroRange: 36.0, speed: 7.4, radius: 2.25, projectileType: "air_rocket", projectileSpeed: 45.0, arcHeight: 0, splashRadius: 2.9, vsMult: { tank: 1.75, submarine: 2.1, commando: 1.5, infantry: 1.3, naval: 1.2, air: 0.75 } },
+      fighter: { category: "air", isAir: true, flyHeight: 12.2, canTargetAir: true, prioritizeAir: true, hp: 430, damage: 98, fireRate: 3.1, range: 28.0, aggroRange: 48.0, speed: 12.2, radius: 2.5, projectileType: "air_bomb", projectileSpeed: 30.0, arcHeight: 0, splashRadius: 5.5, vsMult: { air: 1.9, artillery: 1.75, fort: 1.45, tank: 1.25, naval: 1.1 } },
+      landing_craft: { category: "naval", isNaval: true, isTransport: true, cargoUnits: ["infantry", "infantry", "tank"], hp: 400, damage: 18, fireRate: 1.0, range: 18.0, aggroRange: 26.0, speed: 5.4, radius: 2.6, projectileType: "autocannon", projectileSpeed: 46.0, splashRadius: 0.8, vsMult: { infantry: 1.2, naval: 0.4, submarine: 0.3 } },
+      destroyer: { category: "naval", isNaval: true, canTargetAir: true, prioritizeAir: false, hp: 980, damage: 82, salvoCount: 2, salvoDelay: 0.22, fireRate: 3.1, range: 42.0, aggroRange: 48.0, speed: 4.5, radius: 3.4, projectileType: "naval_shell", projectileSpeed: 34.0, arcHeight: 7.4, splashRadius: 5.0, vsMult: { air: 2.0, fort: 1.65, infantry: 1.35, tank: 1.25, naval: 1.35, submarine: 0.55 } },
+      submarine: { category: "submarine", isNaval: true, isSubmarine: true, hp: 520, damage: 125, fireRate: 2.8, range: 32.0, aggroRange: 42.0, speed: 4.6, radius: 2.5, projectileType: "torpedo", projectileSpeed: 24.0, arcHeight: 0, splashRadius: 3.4, vsMult: { naval: 2.2, carrier: 2.4, fort: 1.1, tank: 0.8 } },
+      aircraft_carrier: { category: "carrier", isNaval: true, isCarrier: true, deepWaterOnly: true, canTargetAir: true, prioritizeAir: true, hp: 1800, damage: 22, fireRate: 1.4, range: 28.0, aggroRange: 44.0, closeRangeThreshold: 14.0, closeRangeTakenMult: 1.5, speed: 2.8, radius: 5.4, projectileType: "aa_burst", projectileSpeed: 60.0, splashRadius: 0.8, maxAircraft: 4, launchInterval: 4.0, vsMult: { air: 2.2, naval: 0.55, fort: 0.4 } },
+      bunker: { category: "fort", hp: 360, damage: 24, fireRate: 1.15, range: 21.0, aggroRange: 23.0, speed: 0, radius: 2.8, projectileType: "bullet", projectileSpeed: 44.0, splashRadius: 0, vsMult: { infantry: 1.2, commando: 0.8, tank: 0.6 } },
+      at_gun: { category: "fort", hp: 320, damage: 74, fireRate: 2.0, range: 26.0, aggroRange: 28.0, speed: 0, radius: 2.6, projectileType: "heavy_shell", projectileSpeed: 42.0, arcHeight: 1.2, splashRadius: 1.4, vsMult: { tank: 2.05, aa: 1.5, naval: 1.35, infantry: 0.45 } },
+      mine: { category: "mine", hp: 10, damage: 175, triggerRadius: 2.7, splashRadius: 4.5, radius: 1.2, vsMult: { tank: 1.65, aa: 1.35, infantry: 0.65 } },
       enemy_base: { category: "fort", hp: 520, damage: 18, fireRate: 1.4, range: 18.0, aggroRange: 20.0, speed: 0, radius: 3.6, projectileType: "bullet", projectileSpeed: 42.0, splashRadius: 0 },
       capital: { category: "fort", hp: 1100, damage: 0, fireRate: 99, range: 0, aggroRange: 0, speed: 0, radius: 5.2 },
       player_hq: { category: "fort", hp: 1800, damage: 28, fireRate: 1.1, range: 22.0, aggroRange: 24.0, canTargetAir: true, speed: 0, radius: 4.8, projectileType: "autocannon", projectileSpeed: 48.0, splashRadius: 1.0 }

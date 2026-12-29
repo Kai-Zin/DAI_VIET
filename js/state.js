@@ -51,7 +51,8 @@ window.GameState = (function () {
       queues: {},
       research: {},
       researchQueue: [],
-      countries: {}
+      countries: {},
+      commanders: { ground: { level: 1, xp: 0 }, sea: { level: 1, xp: 0 }, air: { level: 1, xp: 0 } }
     };
   }
 
@@ -65,6 +66,99 @@ window.GameState = (function () {
     for (var i = 0; i < resourceChangedListeners.length; i++) {
       try { resourceChangedListeners[i](); } catch (e) {}
     }
+  }
+
+  // Quy đổi quân cũ (19 binh chủng) -> 12 binh chủng mới theo tổng ĐCH (làm tròn lên, không mất quân)
+  function migrateUnitMapByCp(src) {
+    if (!src || typeof src !== "object") return {};
+    var out = Object.assign({}, src);
+    // 1. engineer (2) -> commando (2)
+    if (out.engineer > 0) {
+      out.commando = (out.commando || 0) + Math.floor(out.engineer);
+      delete out.engineer;
+    }
+    // 2. apc (3) + heavy_tank (5) -> tank (4)
+    var tankExtraCp = (Math.floor(out.apc || 0) * 3) + (Math.floor(out.heavy_tank || 0) * 5);
+    if (tankExtraCp > 0) {
+      out.tank = (out.tank || 0) + Math.ceil(tankExtraCp / 4);
+    }
+    delete out.apc;
+    delete out.heavy_tank;
+    // 3. howitzer (3) + mlrs (5) -> spg (4)
+    var artExtraCp = (Math.floor(out.howitzer || 0) * 3) + (Math.floor(out.mlrs || 0) * 5);
+    if (artExtraCp > 0) {
+      out.spg = (out.spg || 0) + Math.ceil(artExtraCp / 4);
+    }
+    delete out.howitzer;
+    delete out.mlrs;
+    // 4. patrol_boat (3) + warship (4) -> destroyer (6)
+    var navExtraCp = (Math.floor(out.patrol_boat || 0) * 3) + (Math.floor(out.warship || 0) * 4);
+    if (navExtraCp > 0) {
+      out.destroyer = (out.destroyer || 0) + Math.ceil(navExtraCp / 6);
+    }
+    delete out.patrol_boat;
+    delete out.warship;
+    // 5. Bỏ xe hậu cần trang trí khỏi kho chiến đấu
+    delete out.supply_truck;
+    delete out.fuel_tanker;
+    return out;
+  }
+
+  function migrateQueueUnitId(uid) {
+    if (uid === "engineer") return "commando";
+    if (uid === "apc" || uid === "heavy_tank") return "tank";
+    if (uid === "howitzer" || uid === "mlrs") return "spg";
+    if (uid === "patrol_boat" || uid === "warship") return "destroyer";
+    return uid;
+  }
+
+  function ensureCommanders() {
+    if (!state.commanders || typeof state.commanders !== "object") {
+      state.commanders = {
+        ground: { level: 1, xp: 0 },
+        sea: { level: 1, xp: 0 },
+        air: { level: 1, xp: 0 }
+      };
+    }
+    var doms = ["ground", "sea", "air"];
+    for (var i = 0; i < doms.length; i++) {
+      if (!state.commanders[doms[i]]) state.commanders[doms[i]] = { level: 1, xp: 0 };
+    }
+    return state.commanders;
+  }
+
+  function getCommanderLevel(domain) {
+    var c = ensureCommanders()[domain];
+    return c ? Math.max(1, Math.min(5, Math.floor(c.level || 1))) : 1;
+  }
+
+  function getCommanderInfo(domain) {
+    var c = ensureCommanders()[domain] || { level: 1, xp: 0 };
+    return { level: Math.max(1, Math.min(5, Math.floor(c.level || 1))), xp: Math.max(0, Math.floor(c.xp || 0)) };
+  }
+
+  function addCommanderXp(domains, xpAmount) {
+    var amt = Math.max(0, Math.floor(xpAmount || 0));
+    if (amt <= 0 || !Array.isArray(domains)) return [];
+    var cfg = (window.GameConfig && window.GameConfig.BATTLE && window.GameConfig.BATTLE.COMMANDER_SKILLS) || {};
+    var thresholds = cfg.LEVEL_XP || [0, 100, 250, 450, 700];
+    var map = ensureCommanders();
+    var leveledUp = [];
+    for (var i = 0; i < domains.length; i++) {
+      var dom = domains[i];
+      if (!map[dom]) continue;
+      map[dom].xp = (map[dom].xp || 0) + amt;
+      var oldLv = map[dom].level || 1;
+      var newLv = 1;
+      for (var lv = thresholds.length; lv >= 1; lv--) {
+        if (map[dom].xp >= thresholds[lv - 1]) { newLv = lv; break; }
+      }
+      map[dom].level = newLv;
+      if (newLv > oldLv) {
+        leveledUp.push({ domain: dom, level: newLv });
+      }
+    }
+    return leveledUp;
   }
 
   function ensureBuilding(buildingId) {
@@ -500,6 +594,17 @@ window.GameState = (function () {
         return { ok: false, reason: left > 0 ? "Kho chỉ còn chứa được thêm " + left + " đơn vị!" : "Kho đã đầy (" + cap + ")!" };
       }
     }
+    if (uCfg.maxCount) {
+      var ownedUnit = (state.army && state.army[unitId]) ? state.army[unitId] : 0;
+      var qUnit = 0;
+      var qCheck = getQueue(buildingId);
+      for (var qc = 0; qc < qCheck.length; qc++) {
+        if (qCheck[qc] && qCheck[qc].unitId === unitId) qUnit += (qCheck[qc].count || 1);
+      }
+      if (ownedUnit + qUnit + qty > uCfg.maxCount) {
+        return { ok: false, reason: uCfg.name + " chỉ được sở hữu tối đa " + uCfg.maxCount + " chiếc!" };
+      }
+    }
 
     var queue = getQueue(buildingId);
     var maxQueue = bCfg.maxQueue || 5;
@@ -827,19 +932,22 @@ window.GameState = (function () {
         ? parsed.buildingUpgrades
         : {};
 
-      state.army = Object.assign(fresh.army, parsed.army || {});
+      var migratedArmy = migrateUnitMapByCp(parsed.army || {});
+      state.army = Object.assign(fresh.army, migratedArmy);
       state.queues = {};
       if (parsed.queues && typeof parsed.queues === "object") {
         var qKeys = Object.keys(parsed.queues);
         for (var q = 0; q < qKeys.length; q++) {
           var qk = qKeys[q];
           if (Array.isArray(parsed.queues[qk])) {
-            state.queues[qk] = parsed.queues[qk].filter(function (item) {
-              return item && item.unitId && window.GameConfig.UNITS[item.unitId];
-            }).map(function (item) {
+            state.queues[qk] = parsed.queues[qk].map(function (item) {
+              if (!item || !item.unitId) return null;
+              var newUid = migrateQueueUnitId(item.unitId);
+              if (!window.GameConfig.UNITS[newUid]) return null;
+              item.unitId = newUid;
               item.count = Math.max(1, Math.floor(item.count || 1));
               return item;
-            });
+            }).filter(Boolean);
           }
         }
       }
@@ -853,7 +961,13 @@ window.GameState = (function () {
         });
       }
 
+      state.commanders = Object.assign({ ground: { level: 1, xp: 0 }, sea: { level: 1, xp: 0 }, air: { level: 1, xp: 0 } }, parsed.commanders || {});
       state.countries = parsed.countries && typeof parsed.countries === "object" ? parsed.countries : {};
+      var cMigKeys = Object.keys(state.countries);
+      for (var cm = 0; cm < cMigKeys.length; cm++) {
+        var cs = state.countries[cMigKeys[cm]];
+        if (cs && cs.garrison) cs.garrison = migrateUnitMapByCp(cs.garrison);
+      }
       if (window.OccupationSystem && window.OccupationSystem.ensureCountryState) {
         var cList = window.CountriesData || window.GameConfig.COUNTRIES || [];
         for (var ci = 0; ci < cList.length; ci++) {
@@ -932,6 +1046,9 @@ window.GameState = (function () {
     onResearchCompleted: onResearchCompleted,
     tick: tick,
     consumeOfflineReport: consumeOfflineReport,
+    getCommanderLevel: getCommanderLevel,
+    getCommanderInfo: getCommanderInfo,
+    addCommanderXp: addCommanderXp,
     getFormattedTime: getFormattedTime,
     save: save,
     load: load,

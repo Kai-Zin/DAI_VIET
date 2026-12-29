@@ -14,6 +14,10 @@ window.BattleCommanders = (function () {
     player: { ground: "attack", sea: "attack", air: "attack" },
     enemy:  { ground: "attack", sea: "attack", air: "attack" }
   };
+  var targetObjectives = {
+    player: { ground: null, sea: null, air: null },
+    enemy:  { ground: null, sea: null, air: null }
+  };
 
   var COMMANDER_DEFS = {
     ground: {
@@ -82,8 +86,22 @@ window.BattleCommanders = (function () {
         btn = btn.parentNode;
       }
       if (!btn || btn === els.menu || !openDomain) return;
+      var skillId = btn.getAttribute("data-skill-id");
+      if (skillId && window.BattleSkills) {
+        if (window.BattleSkills.setTargeting(openDomain, skillId)) {
+          closeMenu();
+        }
+        return;
+      }
+      var objId = btn.getAttribute("data-obj-id");
+      if (objId) {
+        setTargetObjective("player", openDomain, objId);
+        closeMenu();
+        return;
+      }
       var ord = btn.getAttribute("data-order");
       if (ord) {
+        targetObjectives.player[openDomain] = null;
         setOrder("player", openDomain, ord);
         closeMenu();
       }
@@ -99,9 +117,11 @@ window.BattleCommanders = (function () {
       var def = COMMANDER_DEFS[dom];
       var curOrd = orders.player[dom] || "attack";
       var isOpen = openDomain === dom;
+      var lv = (window.BattleSkills && window.BattleSkills.getCommanderLevel) ? window.BattleSkills.getCommanderLevel(dom) : 1;
       html.push(
-        '<button type="button" class="cmd-portrait-btn' + (isOpen ? ' active' : '') + '" data-domain="' + dom + '" title="' + def.name + '">' +
+        '<button type="button" class="cmd-portrait-btn' + (isOpen ? ' active' : '') + '" data-domain="' + dom + '" title="' + def.name + ' (Cấp ' + lv + ')">' +
           '<span class="cmd-svg">' + def.svg + '</span>' +
+          '<span style="position:absolute;top:-3px;left:-3px;background:#0f172a;color:#fde047;border:1px solid #fde047;border-radius:6px;font-size:9px;font-weight:800;padding:0 3px;line-height:13px;">C' + lv + '</span>' +
           '<span class="cmd-order-dot" style="background:' + def.color + ';">' + ORDER_LABELS[curOrd].split(" ")[0] + '</span>' +
         '</button>'
       );
@@ -118,7 +138,24 @@ window.BattleCommanders = (function () {
     var def = COMMANDER_DEFS[openDomain];
     var cur = orders.player[openDomain] || "attack";
     var ordKeys = ["attack", "hold", "left", "right", "retreat"];
-    var html = ['<div class="cmd-menu-title">' + def.name + '</div>'];
+    var curLv = (window.BattleSkills && window.BattleSkills.getCommanderLevel) ? window.BattleSkills.getCommanderLevel(openDomain) : 1;
+    var html = ['<div class="cmd-menu-title">' + def.name + ' (Cấp ' + curLv + ')</div>'];
+    if (window.BattleSkills && window.GameConfig && window.GameConfig.BATTLE && window.GameConfig.BATTLE.COMMANDER_SKILLS) {
+      var skMap = window.GameConfig.BATTLE.COMMANDER_SKILLS.SKILLS || {};
+      var skKeys = Object.keys(skMap);
+      for (var si = 0; si < skKeys.length; si++) {
+        var sk = skMap[skKeys[si]];
+        if (!sk || sk.domain !== openDomain) continue;
+        var unlocked = window.BattleSkills.isSkillUnlocked(openDomain, sk.id);
+        var cd = window.BattleSkills.getCooldownRemaining("player", sk.id);
+        var skLabel = !unlocked ? ('🔒 ' + sk.name + ' (Cấp ' + sk.reqLevel + ')') : (cd > 0 ? (sk.name + ' (' + cd + 's)') : sk.name);
+        html.push(
+          '<button type="button" class="ctrl-btn cmd-order-btn' + ((!unlocked || cd > 0) ? ' disabled-btn' : '') + '" style="border-color:#fde047;color:#fef08a;" data-skill-id="' + sk.id + '">' +
+            skLabel +
+          '</button>'
+        );
+      }
+    }
     for (var i = 0; i < ordKeys.length; i++) {
       var k = ordKeys[i];
       html.push(
@@ -126,6 +163,19 @@ window.BattleCommanders = (function () {
           ORDER_LABELS[k] +
         '</button>'
       );
+    }
+    if (window.BattleObjectives && window.BattleObjectives.getAll) {
+      var pts = window.BattleObjectives.getAll();
+      var curObjId = targetObjectives.player[openDomain];
+      for (var p = 0; p < pts.length; p++) {
+        var pt = pts[p];
+        var icon = pt.owner === "player" ? "🟢" : (pt.owner === "enemy" ? "🔴" : "⚪");
+        html.push(
+          '<button type="button" class="ctrl-btn cmd-order-btn' + (curObjId === pt.id ? ' active' : '') + '" data-obj-id="' + pt.id + '">' +
+            icon + ' ' + pt.name +
+          '</button>'
+        );
+      }
     }
     els.menu.innerHTML = html.join("");
     els.menu.classList.remove("hidden");
@@ -156,6 +206,22 @@ window.BattleCommanders = (function () {
     return (orders[team] && orders[team][domain]) || "attack";
   }
 
+  function setTargetObjective(team, domain, objId) {
+    if (!targetObjectives[team]) return;
+    targetObjectives[team][domain] = objId;
+    if (team === "player" && window.GameUI && window.BattleObjectives) {
+      var pt = window.BattleObjectives.getById(objId);
+      var def = COMMANDER_DEFS[domain];
+      if (pt && def) window.GameUI.showToast(def.shortName + ": 🏳️ Đánh chiếm " + pt.name);
+    }
+  }
+
+  function getTargetObjective(team, domain) {
+    var oid = targetObjectives[team] && targetObjectives[team][domain];
+    if (!oid || !window.BattleObjectives || !window.BattleObjectives.getById) return null;
+    return window.BattleObjectives.getById(oid);
+  }
+
   // Sinh xe chỉ huy (Lục quân) và tàu chỉ huy (Hải quân) cho 2 phe trên bản đồ
   function spawnCommandVehicles(hasSea) {
     if (!window.BattleUnits || !window.BattleMap) return;
@@ -167,7 +233,7 @@ window.BattleCommanders = (function () {
       var gx = (zones.ground.minX + zones.ground.maxX) * 0.5;
       var gz = zones.ground.maxZ - 8;
       var pLand = window.BattleUnits.spawn({
-        type: "apc",
+        type: "tank",
         team: "player",
         x: gx,
         z: gz,
@@ -184,7 +250,7 @@ window.BattleCommanders = (function () {
       var sx = (zones.sea.minX + zones.sea.maxX) * 0.5;
       var sz = (zones.sea.minZ + zones.sea.maxZ) * 0.5;
       var pSea = window.BattleUnits.spawn({
-        type: "warship",
+        type: "destroyer",
         team: "player",
         x: sx,
         z: sz,
@@ -199,7 +265,7 @@ window.BattleCommanders = (function () {
     // Xe chỉ huy địch gần Thủ đô/căn cứ
     if (layout && layout.capitalPos) {
       var eLand = window.BattleUnits.spawn({
-        type: "apc",
+        type: "tank",
         team: "enemy",
         x: layout.capitalPos.x - 14,
         z: layout.capitalPos.z + 10,
@@ -218,6 +284,8 @@ window.BattleCommanders = (function () {
     reportTimer = 6.0;
     orders.player = { ground: "attack", sea: "attack", air: "attack" };
     orders.enemy = { ground: "attack", sea: "attack", air: "attack" };
+    targetObjectives.player = { ground: null, sea: null, air: null };
+    targetObjectives.enemy = { ground: null, sea: null, air: null };
 
     if (els.bar) {
       renderPortraits(Boolean(hasSea));
@@ -255,6 +323,7 @@ window.BattleCommanders = (function () {
     isMenuOpen: function () { return Boolean(openDomain); },
     setOrder: setOrder,
     getOrder: getOrder,
+    getTargetObjective: getTargetObjective,
     update: update
   };
 })();

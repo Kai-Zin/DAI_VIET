@@ -634,6 +634,9 @@ window.BattleICBM = (function () {
         ? activeCountry.icbmInterceptChance
         : cfg.defaultInterceptChance;
     }
+    if (window.BattleObjectives && window.BattleObjectives.hasRadar && window.BattleObjectives.hasRadar("player")) {
+      interceptChance = 0;
+    }
     var willIntercept = interceptChance > 0 && Math.random() < interceptChance;
 
     var targetY = (window.BattleMap && window.BattleMap.getHeightAt) ? window.BattleMap.getHeightAt(clamped.x, clamped.z) : 0.22;

@@ -908,6 +908,18 @@ window.BattleUnits = (function () {
     if (attacker.vsMult && typeof attacker.vsMult[cat] === "number") {
       dmg *= attacker.vsMult[cat];
     }
+    // UAV chỉ điểm mục tiêu cho Pháo (+25% sát thương khi có UAV đồng minh gần mục tiêu)
+    if (attacker.type === "spg") {
+      for (var ui = 0; ui < units.length; ui++) {
+        var uav = units[ui];
+        if (uav.alive && uav.team === attacker.team && uav.type === "uav") {
+          if (Math.hypot(defender.x - uav.x, defender.z - uav.z) <= 26.0) {
+            dmg *= 1.25;
+            break;
+          }
+        }
+      }
+    }
 
     if (!attacker.isAir && !attacker.isMine && !attacker.isBuilding &&
         currentAirSuperiority && currentAirSuperiority.owner === attacker.team &&
@@ -931,6 +943,11 @@ window.BattleUnits = (function () {
 
   function applyDamage(target, amount, attacker, nowSec) {
     if (!target || !target.alive) return;
+    // Màn khói của Tướng Lục quân khiến địch bắn trượt 65%
+    if (attacker && attacker.team !== target.team && window.BattleSkills && window.BattleSkills.getSmokeMissChance) {
+      var miss = window.BattleSkills.getSmokeMissChance(target);
+      if (miss > 0 && Math.random() < miss) return;
+    }
     target.hp = Math.max(0, target.hp - amount);
     updateSquadCountVisual(target);
 
@@ -1239,18 +1256,22 @@ window.BattleUnits = (function () {
       score *= u.vsMult[cat];
     }
 
-    if (u.type === "commando" && (cand.type === "bunker" || cand.type === "at_gun" || cand.type === "enemy_base" || isArtilleryType(cand.type))) {
-      score *= 2.4;
-    } else if ((u.type === "tank" || u.type === "heavy_tank" || u.type === "apc") && cat === "infantry") {
-      score *= 1.8;
+    if (u.type === "infantry" && cand.type === "commando") {
+      score *= 2.1;
+    } else if (u.type === "commando" && (cand.type === "bunker" || cand.type === "at_gun" || cand.type === "enemy_base" || isArtilleryType(cand.type))) {
+      score *= 2.5;
+    } else if (u.type === "tank" && (cat === "infantry" || cat === "aa")) {
+      score *= 2.0;
     } else if ((u.type === "aa_gun" || u.type === "fighter") && cand.isAir) {
       score *= 3.6;
-    } else if (u.type === "helicopter" && (cat === "tank" || cat === "vehicle")) {
-      score *= 2.1;
-    } else if (u.isSubmarine && cand.isNaval) {
-      score *= 2.8;
+    } else if (u.type === "helicopter" && (cat === "tank" || cat === "submarine")) {
+      score *= 2.4;
+    } else if (u.isSubmarine && (cand.isNaval || cat === "carrier")) {
+      score *= 3.0;
+    } else if (u.type === "destroyer" && (cand.isAir || cand.isBuilding)) {
+      score *= 2.0;
     } else if (isArtilleryType(u.type) && (cand.isBuilding || cat === "infantry")) {
-      score *= 1.6;
+      score *= 1.7;
     }
 
     // Ưu tiên mục tiêu sắp chết để kết liễu nhanh
@@ -1488,9 +1509,18 @@ window.BattleUnits = (function () {
       }
     }
 
-    // Áp dụng lệnh Chỉ huy quân chủng (Tấn công / Giữ / Cánh trái / Cánh phải / Rút về)
+    // Áp dụng lệnh Chỉ huy quân chủng (Tấn công / Giữ / Cánh trái / Cánh phải / Rút về / Chiếm cứ điểm)
     if (window.BattleCommanders && window.BattleCommanders.getOrder) {
       var uDom = u.isAir ? "air" : (u.isNaval ? "sea" : "ground");
+      var cmdObj = window.BattleCommanders.getTargetObjective ? window.BattleCommanders.getTargetObjective(u.team, uDom) : null;
+      if (cmdObj && cmdObj.owner !== u.team) {
+        if (target && Math.hypot(target.x - u.x, target.z - u.z) - target.radius <= u.range) {
+          u.aiTargetId = target.id;
+        }
+        u.aiAction = "regroup";
+        u.aiMoveGoal = { x: cmdObj.x, z: cmdObj.z };
+        return;
+      }
       var cmdOrder = window.BattleCommanders.getOrder(u.team, uDom);
       if (cmdOrder === "hold") {
         if (target && Math.hypot(target.x - u.x, target.z - u.z) - target.radius <= u.range) {
@@ -1516,6 +1546,19 @@ window.BattleUnits = (function () {
           if (target) u.aiTargetId = target.id;
           return;
         }
+      }
+    }
+
+    // 7b. Bộ binh & Đặc công chủ động đi chiếm/giành lại cứ điểm gần nhất chưa thuộc phe mình
+    if ((u.type === "infantry" || u.type === "commando") && window.BattleObjectives && window.BattleObjectives.getNearestUncapturedForTeam) {
+      var nearObj = window.BattleObjectives.getNearestUncapturedForTeam(u.team, u.x, u.z);
+      if (nearObj && (!target || Math.hypot(nearObj.x - u.x, nearObj.z - u.z) < 75)) {
+        u.aiAction = "regroup";
+        u.aiMoveGoal = { x: nearObj.x, z: nearObj.z };
+        if (target && Math.hypot(target.x - u.x, target.z - u.z) - target.radius <= u.range) {
+          u.aiTargetId = target.id;
+        }
+        return;
       }
     }
 
