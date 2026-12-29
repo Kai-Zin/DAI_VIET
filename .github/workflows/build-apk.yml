@@ -73,8 +73,11 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Đồng bộ versionName vào Android build.gradle
+      - name: Nâng compileSdk lên 35 (tương thích androidx.work 2.10.5) & đồng bộ versionName
         run: |
+          sed -i 's/compileSdkVersion = 34/compileSdkVersion = 35/g' android/variables.gradle
+          echo "" >> android/gradle.properties
+          echo "android.suppressUnsupportedCompileSdk=35" >> android/gradle.properties
           GRADLE="android/app/build.gradle"
           sed -i 's/versionName ".*"/versionName "${{ steps.ver.outputs.version }}"/g' "$GRADLE"
 
