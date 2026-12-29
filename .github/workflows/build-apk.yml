@@ -1,12 +1,15 @@
-name: Build Android APK
+name: Build Android APK & OTA Release
 
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  build-apk:
+  build-and-release:
     runs-on: ubuntu-latest
 
     steps:
@@ -24,7 +27,16 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Chuẩn bị thư mục www (kèm libs/three.min.js & icon.png)
+      - name: Đọc số phiên bản từ package.json
+        id: ver
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          MIN_APK=$(node -p "require('./package.json').minApkVersion || require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "min_apk=$MIN_APK" >> "$GITHUB_OUTPUT"
+          echo "Phiên bản web: $VERSION | APK tối thiểu: $MIN_APK"
+
+      - name: Chuẩn bị thư mục www (kèm libs/three.min.js, icon.png & app_version.js)
         run: |
           mkdir -p www/js www/libs assets
           cp index.html style.css www/
@@ -39,6 +51,21 @@ jobs:
             cp icon.png www/icon.png
             cp icon.png assets/icon.png
           fi
+          printf 'window.APP_WEB_VERSION = "%s";
+window.APP_NATIVE_FALLBACK = "%s";
+' "${{ steps.ver.outputs.version }}" "${{ steps.ver.outputs.min_apk }}" > www/js/app_version.js
+
+      - name: Đóng gói phần web thành bundle.zip & tạo version.json
+        run: |
+          (cd www && zip -r ../bundle.zip .)
+          cat << EOF > version.json
+          {
+            "version": "${{ steps.ver.outputs.version }}",
+            "minApkVersion": "${{ steps.ver.outputs.min_apk }}",
+            "bundleUrl": "https://github.com/${{ github.repository }}/releases/download/v${{ steps.ver.outputs.version }}/bundle.zip",
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/download/v${{ steps.ver.outputs.version }}/app-debug.apk"
+          }
+          EOF
 
       - name: Cài đặt Capacitor & tạo project Android
         run: |
@@ -47,6 +74,11 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+
+      - name: Đồng bộ versionName vào Android build.gradle
+        run: |
+          GRADLE="android/app/build.gradle"
+          sed -i 's/versionName ".*"/versionName "${{ steps.ver.outputs.version }}"/g' "$GRADLE"
 
       - name: Tạo bộ Icon Android từ icon.png
         run: |
@@ -118,8 +150,20 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Xuất file APK để tải về
+      - name: Xuất file APK (Artifacts)
         uses: actions/upload-artifact@v4
         with:
-          name: ChienLuoc3D-APK
+          name: ChienLuoc3D-APK-v${{ steps.ver.outputs.version }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Đăng lên GitHub Releases khi có phiên bản mới
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${{ steps.ver.outputs.version }}"
+          APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG đã tồn tại, bỏ qua bước tạo mới."
+          else
+            gh release create "$TAG" bundle.zip version.json "$APK_PATH"               --title "Phiên bản $TAG"               --notes "Bản cập nhật tự động cho Đại Chiến Lược 3D ($TAG)."
+          fi
