@@ -486,6 +486,8 @@ window.Engine3D = (function () {
     isTopDownView: function () { return isTopDown; },
     getScene: function () { return scene; },
     getCamera: function () { return camera; },
+    getCameraTarget: function () { return camTarget; },
+    getLights: function () { return { dir: dirLight, hemi: hemiLight }; },
     getWorldGroup: function () { return worldGroup; },
     disposeObject3D: disposeObject3D,
     clearWorldGroup: clearWorldGroup,

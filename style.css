@@ -138,6 +138,28 @@ body {
   white-space: nowrap;
 }
 
+/* Nhãn thời tiết hiện tại trên thanh trên cùng */
+#weather-badge {
+  padding: 2px 7px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
+/* Lớp chớp sét nhẹ khi trời bão giông */
+#lightning-flash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  background: #e0f2fe;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Thanh báo động Địch phản công đếm ngược 60 giây (GĐ5C) */
 #counterattack-banner {
   position: fixed;
@@ -937,6 +959,11 @@ body {
     font-size: 13px;
   }
 
+  #weather-badge {
+    padding: 1px 6px;
+    font-size: 11px;
+  }
+
   .ctrl-btn {
     min-width: 32px;
     min-height: 30px;
@@ -1015,4 +1042,104 @@ body {
   .army-unit-grid {
     grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
   }
+}
+
+
+/* Dòng phiên bản & nút Kiểm tra cập nhật trong Cài đặt */
+.version-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(30, 41, 59, 0.62);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.version-text {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.version-btn {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+/* Hộp thông báo Cập nhật trong game (OTA / APK) */
+#update-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 52;
+  background: rgba(8, 15, 26, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  pointer-events: auto;
+}
+
+.update-box {
+  width: min(390px, calc(100vw - 24px));
+  background: rgba(15, 23, 42, 0.98);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  border-radius: 14px;
+  padding: 16px 18px;
+  text-align: center;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.7);
+}
+
+.update-box h2 {
+  font-size: 17px;
+  font-weight: 800;
+  color: #fde68a;
+  margin-bottom: 8px;
+}
+
+.update-msg {
+  font-size: 13px;
+  color: #cbd5e1;
+  line-height: 1.45;
+  margin-bottom: 12px;
+}
+
+.update-progress-wrap {
+  margin-bottom: 12px;
+}
+
+.update-progress-track {
+  width: 100%;
+  height: 10px;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 5px;
+}
+
+.update-progress-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  transition: width 0.15s ease;
+}
+
+.update-progress-text {
+  font-size: 12px;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+
+.update-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.update-actions .ctrl-btn {
+  flex: 1;
+  min-height: 38px;
+  font-size: 13px;
 }

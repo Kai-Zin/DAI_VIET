@@ -2,8 +2,7 @@
 // - Thanh tài nguyên có biểu tượng, đồng hồ, nút Tạm dừng (chỉ hiện trong trận đánh)
 // - Nút HUD Quản lý Quân đội (tổng hợp số lượng lính toàn binh chủng)
 // - Nút chuyển qua lại giữa Quân khu và Bản đồ thế giới
-// - Hộp Cài đặt (Âm thanh + Xóa dữ liệu chơi lại) & Hộp nhận thu nhập ngoại tuyến
-// - Tối ưu: lưu đệm giá trị HUD để chỉ ghi DOM khi thực sự thay đổi
+// - Hộp Cài đặt (Âm thanh + Phiên bản/Kiểm tra cập nhật + Xóa dữ liệu xác nhận 2 lần) & Thu nhập ngoại tuyến
 window.GameUI = (function () {
   var els = {};
   var toastTimer = null;
@@ -65,6 +64,7 @@ window.GameUI = (function () {
     els.btnToggleMusic = document.getElementById("btn-toggle-music");
     els.sliderMusicVol = document.getElementById("slider-music-vol");
     els.valMusicVol = document.getElementById("val-music-vol");
+    els.btnCheckUpdate = document.getElementById("btn-check-update");
     els.btnResetSave = document.getElementById("btn-reset-save");
 
     els.offlineOverlay = document.getElementById("offline-reward-overlay");
@@ -364,9 +364,18 @@ window.GameUI = (function () {
       });
     }
 
+    if (els.btnCheckUpdate) {
+      els.btnCheckUpdate.addEventListener("click", function () {
+        if (window.GameUpdater && window.GameUpdater.checkUpdate) {
+          window.GameUpdater.checkUpdate(true);
+        }
+      });
+    }
+
     if (els.btnResetSave) {
       els.btnResetSave.addEventListener("click", function () {
-        if (!window.confirm("Bạn chắc chắn muốn xóa toàn bộ dữ liệu và chơi lại từ đầu?")) return;
+        if (!window.confirm("Bạn muốn xóa toàn bộ dữ liệu và chơi lại từ đầu?")) return;
+        if (!window.confirm("XÁC NHẬN LẦN 2: Hành động này không thể khôi phục. Bạn chắc chắn muốn xóa?")) return;
         closeSettings();
         window.GameState.reset();
         window.GameState.save();

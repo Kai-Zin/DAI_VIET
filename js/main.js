@@ -2,6 +2,7 @@
 // - Tự động tải bản lưu khi mở game & hiện thu nhập ngoại tuyến (tối đa 4h - 50%)
 // - Tự động lưu mỗi 15 giây và lưu tức thì khi ẩn / thoát ứng dụng
 // - Tạm dừng vòng lặp 3D khi tab/ứng dụng đang ẩn để tiết kiệm pin và GPU
+// - Tích hợp hệ thống thời tiết ngẫu nhiên thay đổi theo ngày & cập nhật OTA trong game
 (function () {
   var lastTimestamp = 0;
   var rafId = 0;
@@ -57,7 +58,6 @@
     }
 
     try {
-      // Tự động tải bản lưu cũ (nếu có) trước khi dựng giao diện
       window.GameState.load();
 
       window.Engine3D.init("canvas-container");
@@ -70,12 +70,22 @@
           if (window.GameBase && window.GameBase.enter) {
             window.GameBase.enter();
           }
+          if (window.WeatherSystem && window.WeatherSystem.syncDay) {
+            window.WeatherSystem.syncDay(true);
+          }
         }
       });
 
       window.GameBase.enter();
 
-      // Hiện thông báo thu nhập ngoại tuyến (nếu người chơi đã thoát từ 30 giây trở lên)
+      if (window.WeatherSystem && window.WeatherSystem.init) {
+        window.WeatherSystem.init();
+      }
+
+      if (window.GameUpdater && window.GameUpdater.init) {
+        window.GameUpdater.init();
+      }
+
       var offlineReport = window.GameState.consumeOfflineReport
         ? window.GameState.consumeOfflineReport()
         : null;
@@ -144,6 +154,10 @@
       if (window.GameBase && window.GameBase.update) {
         window.GameBase.update(dtRealSec);
       }
+    }
+
+    if (window.WeatherSystem && window.WeatherSystem.update) {
+      window.WeatherSystem.update(dtRealSec);
     }
 
     window.GameUI.update();

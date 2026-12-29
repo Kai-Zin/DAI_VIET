@@ -6,5 +6,13 @@
   "android": {
     "allowMixedContent": true,
     "backgroundColor": "#0b1220"
+  },
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false
+    },
+    "CapacitorHttp": {
+      "enabled": true
+    }
   }
 }

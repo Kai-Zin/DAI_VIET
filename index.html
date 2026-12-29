@@ -48,6 +48,7 @@
 
     <div class="bar-group" id="time-controls">
       <span id="game-clock">N1 00:00</span>
+      <span id="weather-badge" title="Thời tiết hôm nay">☀️ Nắng đẹp</span>
       <button id="btn-pause" class="ctrl-btn hidden" type="button">⏸ Tạm dừng</button>
     </div>
 
@@ -150,7 +151,25 @@
     </div>
   </div>
 
-  <!-- Hộp Cài đặt (Âm thanh & Lưu tự động) -->
+  <!-- Hộp thông báo Cập nhật trong game (OTA / APK mới) -->
+  <div id="update-overlay" class="hidden">
+    <div class="update-box" role="dialog" aria-modal="true" aria-labelledby="update-title">
+      <h2 id="update-title">🚀 Có bản mới, cập nhật?</h2>
+      <p id="update-message" class="update-msg"></p>
+      <div id="update-progress-wrap" class="update-progress-wrap hidden">
+        <div class="update-progress-track">
+          <div id="update-progress-fill" class="update-progress-fill"></div>
+        </div>
+        <span id="update-progress-text" class="update-progress-text">0%</span>
+      </div>
+      <div class="update-actions">
+        <button id="btn-update-later" class="ctrl-btn" type="button">Để sau</button>
+        <button id="btn-update-confirm" class="ctrl-btn active" type="button">Cập nhật</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hộp Cài đặt (Âm thanh, Phiên bản & Lưu tự động) -->
   <div id="settings-overlay" class="hidden">
     <div class="settings-box" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="settings-header">
@@ -180,6 +199,11 @@
           </div>
         </div>
 
+        <div class="version-setting-row">
+          <span id="settings-version-text" class="version-text">Phiên bản: v1.0.0</span>
+          <button id="btn-check-update" class="ctrl-btn active version-btn" type="button">🔄 Kiểm tra cập nhật</button>
+        </div>
+
         <p class="settings-note">Tiến trình được tự động lưu khi chơi và khi thoát game. Đồ họa luôn ở mức Cao.</p>
 
         <button id="btn-reset-save" class="ctrl-btn settings-danger-btn" type="button">🗑️ Xóa dữ liệu & Chơi lại từ đầu</button>
@@ -190,11 +214,17 @@
   <!-- Lớp chớp trắng toàn màn hình khi tên lửa đạn đạo ICBM phát nổ (GĐ5B) -->
   <div id="icbm-flash-overlay" class="hidden"></div>
 
+  <!-- Lớp chớp sét nhẹ khi trời bão giông -->
+  <div id="lightning-flash-overlay" class="hidden"></div>
+
   <!-- Thông báo nhanh -->
   <div id="toast" class="hidden"></div>
 
   <!-- Thư viện 3D offline (đường dẫn tương đối) -->
   <script src="libs/three.min.js"></script>
+
+  <!-- Thông tin phiên bản (được GitHub Actions tự tạo khi đóng gói) -->
+  <script src="js/app_version.js"></script>
 
   <!-- Cấu hình, trạng thái & âm thanh Web Audio -->
   <script src="js/config.js"></script>
@@ -231,8 +261,10 @@
   <script src="js/battle_icbm.js"></script>
   <script src="js/battle.js"></script>
 
-  <!-- Động cơ 3D, logic Quân khu, giao diện và vòng lặp chính -->
+  <!-- Động cơ 3D, Thời tiết, Cập nhật OTA, logic Quân khu, giao diện và vòng lặp chính -->
   <script src="js/engine3d.js"></script>
+  <script src="js/weather.js"></script>
+  <script src="js/updater.js"></script>
   <script src="js/base.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
