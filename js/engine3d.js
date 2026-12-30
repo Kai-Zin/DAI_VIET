@@ -16,7 +16,10 @@ window.Engine3D = (function () {
   var camTarget = new THREE.Vector3(0, 0, 0);
 
   var isTopDown = false;
+  var aligned3D = false;
   var coverBounds = false;
+  var fitFullMap = false;
+  var ALIGNED_SIN_TILT = 0.95 / Math.sqrt(0.95 * 0.95 + 1.15 * 1.15);
 
   var groundHalfX = 180;
   var groundHalfZ = 180;
@@ -116,7 +119,9 @@ window.Engine3D = (function () {
     if (!opts) return;
 
     isTopDown = Boolean(opts.topDown);
+    aligned3D = Boolean(opts.aligned3D);
     coverBounds = Boolean(opts.coverBounds);
+    fitFullMap = Boolean(opts.fitFullMap);
 
     if (typeof opts.background === "number" && scene) {
       scene.background = new THREE.Color(opts.background);
@@ -139,6 +144,10 @@ window.Engine3D = (function () {
     if (typeof opts.baseSpanY === "number") baseSpanY = opts.baseSpanY;
     if (typeof opts.maxZoom === "number") maxZoom = opts.maxZoom;
     if (typeof opts.minZoom === "number") minZoom = opts.minZoom;
+    if (camera) {
+      camera.near = typeof opts.camNear === "number" ? opts.camNear : -1000;
+      camera.far = typeof opts.camFar === "number" ? opts.camFar : 2500;
+    }
     if (typeof opts.shadowRange === "number" && dirLight && dirLight.shadow && dirLight.shadow.camera) {
       var sd = opts.shadowRange;
       dirLight.shadow.camera.left = -sd; dirLight.shadow.camera.right = sd;
@@ -171,11 +180,16 @@ window.Engine3D = (function () {
 
     if (coverBounds) {
       var coverZoomX = (frustumSize * aspect) / Math.max(1, groundHalfX * 2);
-      var coverZoomY = frustumSize / Math.max(1, groundHalfZ * 2);
+      var effZ = aligned3D ? (groundHalfZ * 2 * ALIGNED_SIN_TILT) : (groundHalfZ * 2);
+      var coverZoomY = frustumSize / Math.max(1, effZ);
       minZoom = Math.max(coverZoomX, coverZoomY);
       if (maxZoom < minZoom) {
         maxZoom = minZoom * 3.0;
       }
+    } else if (fitFullMap) {
+      var fmW = (frustumSize * aspect) / Math.max(1, baseSpanX);
+      var fmH = frustumSize / Math.max(1, baseSpanY);
+      minZoom = Math.max(0.035, Math.min(0.95, Math.min(fmW, fmH)));
     } else {
       var fitWidthZoom = (frustumSize * aspect) / baseSpanX;
       var fitHeightZoom = frustumSize / baseSpanY;
@@ -200,7 +214,17 @@ window.Engine3D = (function () {
       var limZ = Math.max(0, Math.min(maxPanZ, groundHalfZ - halfH));
       return { x: limX, z: limZ };
     }
+    if (aligned3D) {
+      var aHalfZ = halfH / ALIGNED_SIN_TILT;
+      var aLimX = Math.max(0, Math.min(maxPanX, groundHalfX - halfW));
+      var aLimZ = Math.max(0, Math.min(maxPanZ, groundHalfZ - aHalfZ));
+      return { x: aLimX, z: aLimZ };
+    }
 
+    if (fitFullMap) {
+      var panRatio = Math.max(0, Math.min(1, (zoom - minZoom) / Math.max(0.05, minZoom * 2.0)));
+      return { x: maxPanX * panRatio, z: maxPanZ * panRatio };
+    }
     var reach = halfW * 0.7071 + halfH * 1.32;
     var safeLimit = groundHalfX - reach - 6;
     var isoLim = Math.max(0, Math.min(maxPanX, safeLimit));
@@ -250,6 +274,10 @@ window.Engine3D = (function () {
       camera.up.set(0, 0, -1);
       camera.position.set(camTarget.x + sx, camDist * 1.6 + sy, camTarget.z + sz);
       camera.lookAt(camTarget.x + sx, 0, camTarget.z + sz);
+    } else if (aligned3D) {
+      camera.up.set(0, 1, 0);
+      camera.position.set(camTarget.x + sx, camDist * 0.95 + sy, camTarget.z + camDist * 1.15 + sz);
+      camera.lookAt(camTarget.x + sx * 0.4, 0, camTarget.z + sz * 0.4);
     } else {
       camera.up.set(0, 1, 0);
       camera.position.set(camTarget.x + camDist + sx, camDist * 0.92 + sy, camTarget.z + camDist + sz);
@@ -281,6 +309,9 @@ window.Engine3D = (function () {
     if (isTopDown) {
       camTarget.x -= dx * unitsPerPx;
       camTarget.z -= dy * unitsPerPx;
+    } else if (aligned3D) {
+      camTarget.x -= dx * unitsPerPx;
+      camTarget.z -= (dy / ALIGNED_SIN_TILT) * unitsPerPx;
     } else {
       var invSqrt2 = 0.7071;
       camTarget.x += (-dx * invSqrt2 - dy * invSqrt2 * 1.65) * unitsPerPx;
@@ -416,7 +447,8 @@ window.Engine3D = (function () {
 
   function onWheel(e) {
     e.preventDefault();
-    var factor = e.deltaY > 0 ? 0.9 : 1.1;
+    var delta = Math.max(-180, Math.min(180, e.deltaY));
+    var factor = Math.pow(0.9985, delta);
     applyZoom(camera.zoom * factor);
   }
 
@@ -508,6 +540,7 @@ window.Engine3D = (function () {
     clearWorldGroup: clearWorldGroup,
     setCameraTarget: setCameraTarget,
     setZoom: setZoom,
+    getMinZoom: function () { return minZoom; },
     setClickHandler: setClickHandler
   };
 })();

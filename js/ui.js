@@ -79,6 +79,8 @@ window.GameUI = (function () {
     els.selectTestMap = document.getElementById("select-test-map");
     els.btnTestAttack = document.getElementById("btn-test-attack");
     els.btnTestDefense = document.getElementById("btn-test-defense");
+    els.btnFrontlineBridgeDemo = document.getElementById("btn-frontline-bridge-demo");
+    els.btnFrontlineFullMap = document.getElementById("btn-frontline-full-map");
     els.btnResetSave = document.getElementById("btn-reset-save");
 
     els.offlineOverlay = document.getElementById("offline-reward-overlay");
@@ -562,6 +564,18 @@ window.GameUI = (function () {
         if (els.testModeOverlay) els.testModeOverlay.classList.add("hidden");
         var tMap2 = els.selectTestMap ? els.selectTestMap.value : "coastal";
         if (window.BattleTestMode) window.BattleTestMode.start("defense", tMap2);
+      });
+    }
+    if (els.btnFrontlineBridgeDemo) {
+      els.btnFrontlineBridgeDemo.addEventListener("click", function () {
+        if (els.testModeOverlay) els.testModeOverlay.classList.add("hidden");
+        if (window.FrontlineBridgeDemo && window.FrontlineBridgeDemo.enter) window.FrontlineBridgeDemo.enter();
+      });
+    }
+    if (els.btnFrontlineFullMap) {
+      els.btnFrontlineFullMap.addEventListener("click", function () {
+        if (els.testModeOverlay) els.testModeOverlay.classList.add("hidden");
+        if (window.FrontlineFullMap && window.FrontlineFullMap.enter) window.FrontlineFullMap.enter();
       });
     }
 
