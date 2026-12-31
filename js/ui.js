@@ -1,7 +1,8 @@
-// Quản lý giao diện (v1.0.2):
+// Quản lý giao diện (v1.0.35):
 // - Thanh tài nguyên chỉ cập nhật 5 giây một lần; cập nhật ngay tức thì khi tiêu hoặc nhận thưởng
 // - Chạm thanh tài nguyên mở Bảng Thu Nhập chi tiết từng nguồn (công trình + thuế từng nước, hiện tại/phút, tối đa/phút, kho/sức chứa)
 // - Hộp tóm tắt khi quay lại game liệt kê tài nguyên, công trình lên cấp, quân xong & nghiên cứu xong
+// - Nút chính thức "⚔️ Mặt Trận" hiện trực tiếp khi đang ở Bản đồ Thế giới
 window.GameUI = (function () {
   var els = {};
   var toastTimer = null;
@@ -51,6 +52,7 @@ window.GameUI = (function () {
 
     els.timeControls = document.getElementById("time-controls");
     els.btnPause = document.getElementById("btn-pause");
+    els.btnFrontlineMode = document.getElementById("btn-frontline-mode");
     els.btnArmyHud = document.getElementById("btn-army-hud");
     els.btnWorldMap = document.getElementById("btn-world-map");
     els.btnSettings = document.getElementById("btn-settings");
@@ -79,8 +81,6 @@ window.GameUI = (function () {
     els.selectTestMap = document.getElementById("select-test-map");
     els.btnTestAttack = document.getElementById("btn-test-attack");
     els.btnTestDefense = document.getElementById("btn-test-defense");
-    els.btnFrontlineBridgeDemo = document.getElementById("btn-frontline-bridge-demo");
-    els.btnFrontlineFullMap = document.getElementById("btn-frontline-full-map");
     els.btnResetSave = document.getElementById("btn-reset-save");
 
     els.offlineOverlay = document.getElementById("offline-reward-overlay");
@@ -134,7 +134,6 @@ window.GameUI = (function () {
     var logMax = (bCfg.logistics && bCfg.logistics.maxLevel) || 5;
     var brkMax = (bCfg.barracks && bCfg.barracks.maxLevel) || 5;
 
-    // Thuế các nước đang chiếm đóng (quy đổi sang /phút; mỗi kỳ 30s -> nhân 2)
     var taxInterval = (window.GameConfig.OCCUPATION && window.GameConfig.OCCUPATION.TAX_INTERVAL_SEC) || 30;
     var taxPerMinMult = 60 / taxInterval;
     var taxSources = { money: [], steel: [], oil: [], manpower: [] };
@@ -468,6 +467,14 @@ window.GameUI = (function () {
       });
     }
 
+    if (els.btnFrontlineMode) {
+      els.btnFrontlineMode.addEventListener("click", function () {
+        if (window.FrontlineFullMap && window.FrontlineFullMap.enter) {
+          window.FrontlineFullMap.enter();
+        }
+      });
+    }
+
     if (els.btnWorldMap) {
       els.btnWorldMap.addEventListener("click", function () {
         var mode = window.GameState.data.mode;
@@ -566,18 +573,6 @@ window.GameUI = (function () {
         if (window.BattleTestMode) window.BattleTestMode.start("defense", tMap2);
       });
     }
-    if (els.btnFrontlineBridgeDemo) {
-      els.btnFrontlineBridgeDemo.addEventListener("click", function () {
-        if (els.testModeOverlay) els.testModeOverlay.classList.add("hidden");
-        if (window.FrontlineBridgeDemo && window.FrontlineBridgeDemo.enter) window.FrontlineBridgeDemo.enter();
-      });
-    }
-    if (els.btnFrontlineFullMap) {
-      els.btnFrontlineFullMap.addEventListener("click", function () {
-        if (els.testModeOverlay) els.testModeOverlay.classList.add("hidden");
-        if (window.FrontlineFullMap && window.FrontlineFullMap.enter) window.FrontlineFullMap.enter();
-      });
-    }
 
     if (els.btnResetSave) {
       els.btnResetSave.addEventListener("click", function () {
@@ -621,6 +616,7 @@ window.GameUI = (function () {
     if (els.resourcesBar) els.resourcesBar.classList.toggle("hidden", inBattle);
     if (els.clock) els.clock.classList.toggle("hidden", inBattle);
     if (els.btnPause) els.btnPause.classList.toggle("hidden", !inBattle);
+    if (els.btnFrontlineMode) els.btnFrontlineMode.classList.toggle("hidden", !inWorld || inBattle);
     if (els.btnArmyHud) els.btnArmyHud.classList.toggle("hidden", inBattle);
     if (els.btnWorldMap) {
       els.btnWorldMap.classList.toggle("hidden", inBattle);

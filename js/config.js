@@ -696,6 +696,114 @@ window.GameConfig = {
     }
   },
 
+  FRONTLINE: {
+    VERSION: "1.0.34",
+    SPEEDS: {
+      infantry: 4.2,
+      commando: 4.6,
+      tank: 4.6,
+      truck: 7.5,
+      howitzer: 0
+    },
+    UNITS: {
+      infantry: { name: "Bộ binh",   hp: 140, damage: 16, range: 28, fireRate: 0.9,  radius: 0.85, houseDamage: 5,   ammo: 40, cost: 35, squadSize: 5, sight: 44 },
+      commando: { name: "Đặc công",  hp: 175, damage: 24, range: 26, fireRate: 0.75, radius: 0.85, houseDamage: 18,  ammo: 36, cost: 55, squadSize: 4, sight: 50, canRepairBridge: true },
+      tank:     { name: "Xe tăng",   hp: 580, damage: 78, range: 44, fireRate: 2.3,  radius: 3.4,  splash: 4.5, houseDamage: 90,  ammo: 18, cost: 90, squadSize: 1, sight: 52, frontArmorMult: 0.55 },
+      truck:    { name: "Xe tiếp tế", hp: 220, damage: 0,  range: 0,  fireRate: 99,   radius: 2.8,  splash: 0,   houseDamage: 0,   ammo: 0,  cost: 30, squadSize: 1, sight: 36 },
+      howitzer: { name: "Pháo",      hp: 250, damage: 95, range: 82, fireRate: 3.4,  radius: 3.0,  splash: 6.5, houseDamage: 125, ammo: 15, cost: 80, squadSize: 1, sight: 42 }
+    },
+    COVER_REDUCTION: {
+      trench: 0.45,
+      stone_wall: 0.45,
+      wreck: 0.40,
+      house: 0.50
+    },
+    TERRAIN: {
+      forestTankSpeedMult: 0.55,
+      forestConcealRange: 20,
+      highHillMinY: 5.2,
+      highHillRangeMult: 1.25,
+      steepSlopeLimit: 0.46
+    },
+    STRUCTURES: {
+      houseMaxHp: 300,
+      fortMaxHp: 260,
+      bridgeMaxHp: 450,
+      bridgeRepairSec: 12,
+      outpostMaxHp: 360,
+      outpostCost: 75,
+      outpostBlastRadius: 12,
+      outpostBlastDamage: 110
+    },
+    OBJECTIVES: {
+      initialMorale: 100,
+      matchDurationSec: 780, // 13 phút (trong khung 10-15 phút)
+      moraleDrainIntervalSec: 5,
+      moraleDrainPerTownDiff: 1,
+      moraleOnCapture: 2,
+      moraleOnLoseTown: -4,
+      moraleOnLoseTank: -2,
+      moraleOnLoseSupplyTruck: -3,
+      captureTimeSec: 10,
+      captureRadius: 20
+    },
+    SUPPLY: {
+      initialPoints: 80,
+      truckDeliverPoints: 45,
+      truckSpawnIntervalSec: 28,
+      maxActiveTrucksPerTeam: 2,
+      uavSkillCost: 35,
+      uavDurationSec: 18,
+      artillerySkillCost: 60
+    },
+    SOLDIER_BEHAVIOR: {
+      suppressionThreshold: 3,   // bị bắn >= 3 phát trong 4s thì nằm (prone)
+      retreatLossRatio: 0.50,    // mất >= 50% tiểu đội hoặc bị đánh sườn thì rút
+      surrenderEnemyRatio: 2.5,  // bị vây áp đảo thì đầu hàng
+      carryWoundedSpeedMult: 0.65,
+      veterancyKills: [2, 5, 10],
+      veterancyBonusPerRank: 0.12
+    },
+    AI: {
+      DIFFICULTIES: {
+        easy:   { label: "Dễ",         thinkInterval: 3.5, reactionDelay: 1.2 },
+        normal: { label: "Trung bình", thinkInterval: 2.2, reactionDelay: 0.6 },
+        hard:   { label: "Khó",        thinkInterval: 1.2, reactionDelay: 0.2 }
+      },
+      PERSONALITIES: ["rush", "defend", "ambush_supply", "armor_focus"]
+    },
+    MISSIONS: {
+      conquest: { id: "conquest", name: "Giành đất",  durationSec: 840, desc: "Chiếm giữ đa số trong 5 thị trấn để kéo sĩ khí địch về 0." },
+      defense:  { id: "defense",  name: "Phòng thủ",  durationSec: 720, desc: "Ta giữ sẵn 3 thị trấn; giữ ít nhất 2 thị trấn đến hết 12 phút hoặc đánh sĩ khí địch về 0." },
+      raid:     { id: "raid",     name: "Đột kích",   durationSec: 720, desc: "Đánh chiếm 2 thị trấn bờ Đông (Đồi Thông & Thị Trấn Đông) hoặc phá tiền đồn địch trong 12 phút." },
+      escort:   { id: "escort",   name: "Hộ tống",    durationSec: 780, desc: "Hộ tống thành công 3 chuyến xe tiếp tế tới tiền tuyến; mất quá 3 xe tiếp tế là thua." },
+      landing:  { id: "landing",  name: "Đổ bộ",      durationSec: 840, desc: "Xuất phát từ ven biển, chiếm Cảng + Cầu Giữa + ít nhất 1 thị trấn bờ Đông trong 14 phút." }
+    },
+    WEATHERS: {
+      sunny: { id: "sunny", name: "Nắng ráo",        sightMult: 1.0,  fogDensity: 0.00042, sunIntensity: 1.22, bg: 0x8fa3a8 },
+      rain:  { id: "rain",  name: "Mưa rào",         sightMult: 0.85, fogDensity: 0.00068, sunIntensity: 0.82, bg: 0x67777d },
+      fog:   { id: "fog",   name: "Sương mù",        sightMult: 0.65, fogDensity: 0.00115, sunIntensity: 0.90, bg: 0xaab4b0 },
+      night: { id: "night", name: "Đêm sáng trăng",  sightMult: 0.72, fogDensity: 0.00062, sunIntensity: 0.58, bg: 0x1e2b38 }
+    },
+    EVENTS: {
+      airdrop:       { id: "airdrop",       name: "📦 Thả hàng tiếp tế", bonusPoints: 50 },
+      reinforcement: { id: "reinforcement", name: "🪖 Viện binh tăng cường" },
+      barrage:       { id: "barrage",       name: "💥 Pháo kích chiến trường", damage: 85, radius: 14 }
+    },
+    REWARDS: {
+      winBase: { money: 650, steel: 280, oil: 180, commanderXp: 90 },
+      lossRatio: 0.25,
+      fastWinSec: 480,
+      lowLossRatio: 0.40,
+      streakChestCount: 3,
+      streakChestBonus: { money: 900, steel: 400, oil: 260 }
+    },
+    PATHFINDING: {
+      CELL_SIZE: 6,
+      MAX_STEPS: 6000
+    }
+  },
+
   CAMERA: {
     FRUSTUM_SIZE: 36, MIN_ZOOM: 0.5, MAX_ZOOM: 2.2, PAN_LIMIT: 45, BASE_GROUND_SIZE: 100
   }

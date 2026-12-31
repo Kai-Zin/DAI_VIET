@@ -1,7 +1,7 @@
-// Động cơ 3D: hỗ trợ cả góc nhìn Isometric (Quân khu & Trận đánh)
-// và góc nhìn THẲNG ĐỨNG từ trên xuống (Bản đồ thế giới: Bắc ở trên, không nghiêng, không xoay),
-// hỗ trợ chế độ phủ kín màn hình (coverBounds), mặc định luôn Đồ họa Cao (pixelRatio <= 2), rung camera
-// và giải phóng bộ nhớ GPU an toàn sau mỗi trận / mỗi lần chuyển màn hình
+// Động cơ 3D: hỗ trợ cả góc nhìn Isometric (Quân khu & Trận đánh),
+// góc nhìn THẲNG ĐỨNG từ trên xuống (Bản đồ thế giới) và góc nhìn 3D nghiêng song song cạnh màn hình (Mặt Trận),
+// hỗ trợ chế độ phủ kín màn hình (coverBounds), ACESFilmicToneMapping tùy chọn riêng cho Mặt Trận,
+// mặc định Đồ họa Cao (pixelRatio <= 2), rung camera và giải phóng bộ nhớ GPU an toàn
 window.Engine3D = (function () {
   var scene = null;
   var camera = null;
@@ -144,21 +144,49 @@ window.Engine3D = (function () {
     if (typeof opts.baseSpanY === "number") baseSpanY = opts.baseSpanY;
     if (typeof opts.maxZoom === "number") maxZoom = opts.maxZoom;
     if (typeof opts.minZoom === "number") minZoom = opts.minZoom;
+
     if (camera) {
       camera.near = typeof opts.camNear === "number" ? opts.camNear : -1000;
       camera.far = typeof opts.camFar === "number" ? opts.camFar : 2500;
     }
-    if (typeof opts.shadowRange === "number" && dirLight && dirLight.shadow && dirLight.shadow.camera) {
-      var sd = opts.shadowRange;
-      dirLight.shadow.camera.left = -sd; dirLight.shadow.camera.right = sd;
-      dirLight.shadow.camera.top = sd; dirLight.shadow.camera.bottom = -sd;
-      dirLight.shadow.camera.far = Math.max(280, sd * 3.5);
-      dirLight.shadow.camera.updateProjectionMatrix();
+
+    // ToneMapping & ánh nắng tùy chọn riêng cho bản đồ Mặt Trận (tự trả về mặc định ở các chế độ khác)
+    if (renderer) {
+      if (opts.acesToneMapping) {
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = typeof opts.toneExposure === "number" ? opts.toneExposure : 1.06;
+      } else {
+        renderer.toneMapping = THREE.NoToneMapping;
+        renderer.toneMappingExposure = 1.0;
+      }
     }
+    if (dirLight) {
+      dirLight.intensity = typeof opts.sunIntensity === "number" ? opts.sunIntensity : 0.98;
+      if (opts.sunPos) {
+        dirLight.position.set(opts.sunPos.x, opts.sunPos.y, opts.sunPos.z);
+      } else {
+        dirLight.position.set(110, 92, 68);
+      }
+      if (typeof opts.shadowRange === "number" && dirLight.shadow && dirLight.shadow.camera) {
+        var sd = opts.shadowRange;
+        dirLight.shadow.camera.left = -sd; dirLight.shadow.camera.right = sd;
+        dirLight.shadow.camera.top = sd; dirLight.shadow.camera.bottom = -sd;
+        dirLight.shadow.camera.far = Math.max(280, sd * 3.5);
+        dirLight.shadow.camera.updateProjectionMatrix();
+      }
+    }
+    if (hemiLight) {
+      hemiLight.intensity = typeof opts.hemiIntensity === "number" ? opts.hemiIntensity : 0.72;
+      if (typeof opts.hemiSky === "number") hemiLight.color.setHex(opts.hemiSky);
+      else hemiLight.color.setHex(0xf6f0dc);
+      if (typeof opts.hemiGround === "number") hemiLight.groundColor.setHex(opts.hemiGround);
+      else hemiLight.groundColor.setHex(0x4a523c);
+    }
+
     if (scene) {
       if (opts.fogColor && opts.fogDensity) {
         scene.fog = new THREE.FogExp2(opts.fogColor, opts.fogDensity);
-      } else if (opts.clearFog) {
+      } else {
         scene.fog = null;
       }
     }
